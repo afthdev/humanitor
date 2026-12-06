@@ -389,6 +389,7 @@ export function App() {
           parts={genderParts}
           symptoms={genderSymptoms}
           searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
           selectedPart={selectedPart}
           selectedSymptom={selectedSymptom}
           isolatedPartId={isolatedPartId}

@@ -7,7 +7,9 @@ import {
   Crosshair,
   Eye,
   EyeOff,
+  Search,
   Stethoscope,
+  X,
 } from 'lucide-react';
 import { ANATOMY_PART_MAP } from '../data/anatomyParts';
 import { ANATOMY_SYSTEMS, SYMPTOM_CATEGORIES } from '../data/systems';
@@ -32,6 +34,7 @@ interface InspectorPanelProps {
   parts: AnatomyPart[];
   symptoms: Symptom[];
   searchQuery: string;
+  onSearchChange: (q: string) => void;
   selectedPart: AnatomyPart | null;
   selectedSymptom: Symptom | null;
   isolatedPartId: string | null;
@@ -52,6 +55,7 @@ export function InspectorPanel({
   parts,
   symptoms,
   searchQuery,
+  onSearchChange,
   selectedPart,
   selectedSymptom,
   isolatedPartId,
@@ -158,6 +162,29 @@ export function InspectorPanel({
           <span>{t.tabSymptoms}</span>
           <span className="tab-count">{filteredSymptoms.length}</span>
         </button>
+      </div>
+
+      {/* Full-width search inside drawer on narrow mobile screens */}
+      <div className="drawer-search-wrap">
+        <Search className="search-icon" size={14} aria-hidden="true" />
+        <input
+          type="search"
+          className="search-input"
+          value={searchQuery}
+          onChange={(e) => onSearchChange(e.target.value)}
+          placeholder={t.searchPlaceholder}
+          aria-label={t.searchAria}
+        />
+        {searchQuery && (
+          <button
+            type="button"
+            className="search-clear"
+            onClick={() => onSearchChange('')}
+            aria-label={t.clearSearch}
+          >
+            <X size={13} />
+          </button>
+        )}
       </div>
 
       <div className="inspector-body">

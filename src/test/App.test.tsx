@@ -50,7 +50,7 @@ describe('Humanitor App interactions', () => {
     expect(viewport).toHaveAttribute('data-gender', 'female');
 
     // Search for Uterus — should exist in Female mode
-    const search = screen.getByPlaceholderText(/search organs/i);
+    const search = screen.getAllByPlaceholderText(/search organs/i)[0];
     fireEvent.change(search, { target: { value: 'Uterus' } });
     expect(screen.getByRole('button', { name: /Uterus/i })).toBeInTheDocument();
 
@@ -106,8 +106,13 @@ describe('Humanitor App interactions', () => {
     expect(screen.getByRole('heading', { name: 'Jantung' })).toBeInTheDocument();
 
     // Bilingual search works using Indonesian query for newly added anatomy
-    const search = screen.getByPlaceholderText(/cari organ/i);
+    const search = screen.getAllByPlaceholderText(/cari organ/i)[0];
     fireEvent.change(search, { target: { value: 'Kelenjar Getah Bening' } });
     expect(screen.getByRole('button', { name: /Kelenjar Getah Bening/i })).toBeInTheDocument();
+
+    // Drawer button toggle stays accessible and toggles the mobile inspector sheet
+    const drawerBtn = screen.getByRole('button', { name: /Tampilkan panel anatomi/i });
+    fireEvent.click(drawerBtn);
+    expect(screen.getByRole('button', { name: /Sembunyikan panel anatomi/i })).toBeInTheDocument();
   });
 });

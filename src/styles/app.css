@@ -89,11 +89,20 @@ input {
   z-index: 30;
 }
 
-.topbar-left,
-.topbar-right {
+.topbar-left {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex-shrink: 0;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .brand {
@@ -189,7 +198,16 @@ input {
   position: relative;
   display: flex;
   align-items: center;
+  flex: 0 1 240px;
+  min-width: 0;
   width: 240px;
+}
+
+.drawer-search-wrap {
+  display: none;
+  position: relative;
+  align-items: center;
+  margin: 8px 12px 2px;
 }
 
 .search-icon {
@@ -238,6 +256,7 @@ input {
 .icon-btn {
   width: 32px;
   height: 32px;
+  flex-shrink: 0;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: transparent;
@@ -1191,8 +1210,20 @@ input {
    RESPONSIVE MOBILE / TABLET
    ========================================================================= */
 @media (max-width: 860px) {
+  .topbar {
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .topbar-left,
+  .topbar-right {
+    gap: 8px;
+  }
+
   .search-wrap {
-    width: 170px;
+    flex: 1 1 150px;
+    width: auto;
+    max-width: 190px;
   }
 
   .mobile-panel-toggle {
@@ -1224,9 +1255,15 @@ input {
   }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 720px) {
+  .brand-name {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
   .topbar {
-    padding: 0 8px;
+    padding: 0 10px;
     gap: 6px;
   }
 
@@ -1235,17 +1272,17 @@ input {
     gap: 6px;
   }
 
-  .brand-name {
+  .topbar .search-wrap {
     display: none;
   }
 
-  .gender-btn {
-    padding: 4px 9px;
-    font-size: 12px;
+  .drawer-search-wrap {
+    display: flex;
   }
 
-  .search-wrap {
-    width: 112px;
+  .gender-btn {
+    padding: 4px 10px;
+    font-size: 12px;
   }
 
   .install-pill span {
