@@ -1,0 +1,94 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { App } from '../App';
+
+// Mock AnatomyViewport so jsdom tests run without WebGL context
+vi.mock('../components/AnatomyViewport', async () => {
+  const React = await import('react');
+  return {
+    AnatomyViewport: React.forwardRef(function MockViewport(
+      props: {
+        visualState: {
+          gender: string;
+          selectedPartId: string | null;
+          highlightedPartIds: string[];
+          visibility: Record<string, boolean>;
+        };
+        onSelectPart: (id: string) => void;
+      },
+      ref,
+    ) {
+      React.useImperativeHandle(ref, () => ({
+        focusOnPoint: vi.fn(),
+        setCameraView: vi.fn(),
+      }));
+      return (
+        <div
+          data-testid="mock-3d-viewport"
+          data-gender={props.visualState.gender}
+          data-selected={props.visualState.selectedPartId ?? ''}
+          data-highlighted={props.visualState.highlightedPartIds.join(',')}
+          data-skeleton-visible={String(props.visualState.visibility.skeletal)}
+          data-skin-visible={String(props.visualState.visibility.integumentary)}
+        >
+          <button type="button" onClick={() => props.onSelectPart('heart')}>
+            Click 3D Heart
+          </button>
+        </div>
+      );
+    }),
+  };
+});
+
+describe('Humanitor App interactions', () => {
+  it('switches between Male and Female models and updates sex-specific anatomy', () => {
+    render(<App />);
+    const viewport = screen.getByTestId('mock-3d-viewport');
+    expect(viewport).toHaveAttribute('data-gender', 'male');
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Female' }));
+    expect(viewport).toHaveAttribute('data-gender', 'female');
+
+    // Search for Uterus — should exist in Female mode
+    const search = screen.getByPlaceholderText(/search organs/i);
+    fireEvent.change(search, { target: { value: 'Uterus' } });
+    expect(screen.getByRole('button', { name: /Uterus/i })).toBeInTheDocument();
+
+    // Switch back to Male — Uterus should no longer be listed
+    fireEvent.click(screen.getByRole('radio', { name: 'Male' }));
+    expect(screen.queryByRole('button', { name: /Uterus/i })).not.toBeInTheDocument();
+  });
+
+  it('filters the 3D model using Skeleton and Organs presets', () => {
+    render(<App />);
+    const viewport = screen.getByTestId('mock-3d-viewport');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Skeleton' }));
+    expect(viewport).toHaveAttribute('data-skeleton-visible', 'true');
+    expect(viewport).toHaveAttribute('data-skin-visible', 'false');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Organs' }));
+    expect(viewport).toHaveAttribute('data-skeleton-visible', 'false');
+    expect(viewport).toHaveAttribute('data-skin-visible', 'true');
+  });
+
+  it('syncs 3D clicks with the anatomy detail panel and related symptoms', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Click 3D Heart' }));
+
+    expect(screen.getByRole('heading', { name: 'Heart' })).toBeInTheDocument();
+    expect(screen.getByText('Cor')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Chest Pressure & Tightness/i })).toBeInTheDocument();
+  });
+
+  it('highlights affected 3D structures when selecting a symptom', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('tab', { name: /Symptoms/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Sciatica/i }));
+
+    const viewport = screen.getByTestId('mock-3d-viewport');
+    expect(viewport.getAttribute('data-highlighted')).toContain('sciatic_nerves');
+    expect(viewport.getAttribute('data-highlighted')).toContain('lumbar_spine');
+    expect(screen.getByText(/structures highlighted/i)).toBeInTheDocument();
+  });
+});

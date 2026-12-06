@@ -1,0 +1,123 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { ANATOMY_PART_MAP, ANATOMY_PARTS, getPartsForGender } from '../data/anatomyParts';
+import { ALL_SYSTEM_IDS, FILTER_PRESETS, SYSTEM_META_MAP } from '../data/systems';
+import { getSymptomsForGender, getSymptomsForPart, SYMPTOMS } from '../data/symptoms';
+import { buildMuscularSystem } from '../scene/builders/buildMuscles';
+import { buildAllOrganSystems } from '../scene/builders/buildOrgans';
+import { buildSkeletonSystem } from '../scene/builders/buildSkeleton';
+import { buildSkinSystem } from '../scene/builders/buildSkin';
+import { getGenderProportions } from '../scene/geometryUtils';
+import type { ProceduralTextureSet } from '../scene/textures';
+
+function makeDummyTextures(): ProceduralTextureSet {
+  const dummy = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  return {
+    boneBump: dummy as unknown as THREE.CanvasTexture,
+    muscleBump: dummy as unknown as THREE.CanvasTexture,
+    brainBump: dummy as unknown as THREE.CanvasTexture,
+    organBump: dummy as unknown as THREE.CanvasTexture,
+    dispose: () => dummy.dispose(),
+  };
+}
+
+function collectPartIds(root: THREE.Object3D): Set<string> {
+  const ids = new Set<string>();
+  root.traverse((obj) => {
+    if (obj instanceof THREE.Mesh && typeof obj.userData.partId === 'string') {
+      ids.add(obj.userData.partId);
+    }
+  });
+  return ids;
+}
+
+describe('Humanitor anatomy & symptoms data integrity', () => {
+  it('assigns every anatomy part a unique ID and valid anatomical system', () => {
+    const seen = new Set<string>();
+    for (const part of ANATOMY_PARTS) {
+      expect(seen.has(part.id)).toBe(false);
+      seen.add(part.id);
+      expect(SYSTEM_META_MAP[part.system]).toBeDefined();
+      expect(part.functions.length).toBeGreaterThan(0);
+      expect(part.facts.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('links every symptom affectedPartId to a valid anatomy part', () => {
+    for (const sym of SYMPTOMS) {
+      expect(sym.affectedPartIds.length).toBeGreaterThan(0);
+      for (const pid of sym.affectedPartIds) {
+        expect(ANATOMY_PART_MAP[pid]).toBeDefined();
+      }
+    }
+  });
+
+  it('separates male and female reproductive structures and symptoms properly', () => {
+    const maleParts = getPartsForGender('male').map((p) => p.id);
+    const femaleParts = getPartsForGender('female').map((p) => p.id);
+
+    expect(maleParts).toContain('prostate');
+    expect(maleParts).toContain('testes');
+    expect(maleParts).not.toContain('uterus');
+    expect(maleParts).not.toContain('ovaries');
+    expect(maleParts).not.toContain('mammary_glands');
+
+    expect(femaleParts).toContain('uterus');
+    expect(femaleParts).toContain('ovaries');
+    expect(femaleParts).toContain('mammary_glands');
+    expect(femaleParts).not.toContain('prostate');
+    expect(femaleParts).not.toContain('testes');
+
+    const maleSymptoms = getSymptomsForGender('male').map((s) => s.id);
+    const femaleSymptoms = getSymptomsForGender('female').map((s) => s.id);
+    expect(maleSymptoms).toContain('male_prostate_discomfort');
+    expect(maleSymptoms).not.toContain('female_pelvic_cramping');
+    expect(femaleSymptoms).toContain('female_pelvic_cramping');
+    expect(femaleSymptoms).not.toContain('male_prostate_discomfort');
+  });
+
+  it('returns reverse-linked symptoms for major organs like the heart', () => {
+    const heartSymptoms = getSymptomsForPart('heart', 'male');
+    expect(heartSymptoms.some((s) => s.id === 'chest_tightness')).toBe(true);
+    expect(heartSymptoms.some((s) => s.id === 'heart_palpitations')).toBe(true);
+  });
+
+  it('defines visibility flags for all systems in every filter preset', () => {
+    for (const preset of FILTER_PRESETS) {
+      for (const sysId of ALL_SYSTEM_IDS) {
+        expect(typeof preset.visibility[sysId]).toBe('boolean');
+      }
+    }
+  });
+
+  it('builds a real 3D mesh for EVERY cataloged anatomy part in both male and female models', () => {
+    const textures = makeDummyTextures();
+
+    for (const gender of ['male', 'female'] as const) {
+      const props = getGenderProportions(gender);
+      const root = new THREE.Group();
+      root.add(buildSkinSystem(props, 0.25));
+      root.add(buildSkeletonSystem(props, textures));
+      root.add(buildMuscularSystem(props, textures, 0.5));
+      const organs = buildAllOrganSystems(props, textures);
+      root.add(
+        organs.cardiovascular,
+        organs.respiratory,
+        organs.digestive,
+        organs.nervous,
+        organs.endocrine,
+        organs.urinary,
+        organs.reproductive,
+      );
+
+      const builtPartIds = collectPartIds(root);
+      const expectedParts = getPartsForGender(gender);
+
+      for (const part of expectedParts) {
+        expect(builtPartIds.has(part.id), `Missing 3D mesh for ${gender}:${part.id}`).toBe(true);
+      }
+    }
+
+    textures.dispose();
+  });
+});
