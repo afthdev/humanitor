@@ -1,3 +1,5 @@
+export type Language = 'en' | 'id';
+
 export type Gender = 'male' | 'female';
 
 export type SystemId =

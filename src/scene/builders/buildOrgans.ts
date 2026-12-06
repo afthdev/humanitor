@@ -103,6 +103,78 @@ export function buildAllOrganSystems(
   tagAnatomyPart(heartGroup, 'heart', 'cardiovascular');
   cardioGroup.add(heartGroup);
 
+  // PULMONARY ARTERIES & VEINS (HEART <-> LUNGS CIRCULATION)
+  const pulmonaryGroup = new THREE.Group();
+  const pulmArtMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#5A5FA8'),
+    roughness: 0.34,
+    metalness: 0.04,
+    clearcoat: 0.24,
+  });
+  // Right & left pulmonary arteries
+  pulmonaryGroup.add(
+    new THREE.Mesh(
+      createTaperedTube(
+        [
+          new THREE.Vector3(0.018, 1.346, 0.028),
+          new THREE.Vector3(-0.020, 1.344, 0.018),
+          new THREE.Vector3(-0.062, 1.334, 0.012),
+        ],
+        0.0064,
+        12,
+        8,
+        true,
+      ),
+      pulmArtMat,
+    ),
+    new THREE.Mesh(
+      createTaperedTube(
+        [
+          new THREE.Vector3(0.022, 1.348, 0.026),
+          new THREE.Vector3(0.056, 1.344, 0.016),
+          new THREE.Vector3(0.072, 1.336, 0.012),
+        ],
+        0.0062,
+        12,
+        8,
+        true,
+      ),
+      pulmArtMat,
+    ),
+  );
+  // Right & left pulmonary veins returning oxygenated blood to left atrium
+  pulmonaryGroup.add(
+    new THREE.Mesh(
+      createTaperedTube(
+        [
+          new THREE.Vector3(-0.064, 1.312, 0.010),
+          new THREE.Vector3(-0.018, 1.316, 0.014),
+          new THREE.Vector3(0.032, 1.318, 0.016),
+        ],
+        0.0052,
+        12,
+        8,
+        true,
+      ),
+      arteryMat,
+    ),
+    new THREE.Mesh(
+      createTaperedTube(
+        [
+          new THREE.Vector3(0.074, 1.314, 0.010),
+          new THREE.Vector3(0.048, 1.318, 0.014),
+        ],
+        0.0052,
+        10,
+        8,
+        true,
+      ),
+      arteryMat,
+    ),
+  );
+  tagAnatomyPart(pulmonaryGroup, 'pulmonary_vessels', 'cardiovascular');
+  cardioGroup.add(pulmonaryGroup);
+
   // AORTA & SYSTEMIC ARTERIAL TREE
   const arteriesGroup = new THREE.Group();
   // Ascending aorta -> aortic arch -> descending thoracic & abdominal aorta
@@ -332,11 +404,98 @@ export function buildAllOrganSystems(
   tagAnatomyPart(leftLungGroup, 'left_lung', 'respiratory');
   respGroup.add(leftLungGroup);
 
+  // Nasal Cavity & Paranasal Sinuses (Frontal & Maxillary chambers)
+  const sinusGroup = new THREE.Group();
+  const sinusMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#8AC4E8'),
+    roughness: 0.34,
+    metalness: 0.02,
+    clearcoat: 0.25,
+    transparent: true,
+    opacity: 0.88,
+  });
+  // Central nasal passage
+  const nasalCavity = new THREE.Mesh(new THREE.SphereGeometry(0.014, 14, 12), sinusMat);
+  nasalCavity.scale.set(0.75, 1.35, 1.45);
+  nasalCavity.position.set(0, 1.628, 0.056);
+  sinusGroup.add(nasalCavity);
+  // Paired frontal + maxillary sinuses
+  const sinusPairs = buildSymmetricPair((sign) => {
+    const g = new THREE.Group();
+    const frontal = new THREE.Mesh(new THREE.SphereGeometry(0.0105, 12, 10), sinusMat);
+    frontal.scale.set(1.15, 0.85, 0.65);
+    frontal.position.set(sign * 0.016, 1.666, 0.064);
+    g.add(frontal);
+
+    const maxillary = new THREE.Mesh(new THREE.SphereGeometry(0.0125, 12, 10), sinusMat);
+    maxillary.scale.set(0.95, 1.05, 0.85);
+    maxillary.position.set(sign * 0.026, 1.616, 0.054);
+    g.add(maxillary);
+    return g;
+  });
+  sinusGroup.add(sinusPairs);
+  tagAnatomyPart(sinusGroup, 'sinuses_nasal', 'respiratory');
+  respGroup.add(sinusGroup);
+
   // =========================================================================
   // 3. DIGESTIVE SYSTEM
   // =========================================================================
   const digestiveGroup = new THREE.Group();
   digestiveGroup.name = 'system_digestive';
+
+  // Teeth & Dental Arches (upper & lower ivory enamel rows)
+  const teethGroup = new THREE.Group();
+  const enamelMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#FAF7EE'),
+    roughness: 0.22,
+    metalness: 0.02,
+    clearcoat: 0.45,
+  });
+  const upperArc = new THREE.Mesh(
+    new THREE.TorusGeometry(0.024, 0.0052, 8, 18, Math.PI * 0.92),
+    enamelMat,
+  );
+  upperArc.rotation.x = Math.PI / 2;
+  upperArc.rotation.z = Math.PI * 0.04;
+  upperArc.position.set(0, 1.595, 0.052);
+  teethGroup.add(upperArc);
+
+  const lowerArc = new THREE.Mesh(
+    new THREE.TorusGeometry(0.0225, 0.0048, 8, 18, Math.PI * 0.88),
+    enamelMat,
+  );
+  lowerArc.rotation.x = Math.PI / 2;
+  lowerArc.rotation.z = Math.PI * 0.06;
+  lowerArc.position.set(0, 1.582, 0.052);
+  teethGroup.add(lowerArc);
+  tagAnatomyPart(teethGroup, 'teeth', 'digestive');
+  digestiveGroup.add(teethGroup);
+
+  // Oral Cavity, Tongue & Salivary Glands (Parotid + Submandibular)
+  const oralGroup = new THREE.Group();
+  const tongueGeo = new THREE.SphereGeometry(0.019, 14, 12);
+  tongueGeo.scale(0.88, 0.56, 1.45);
+  const tongue = new THREE.Mesh(tongueGeo, makeOrganMat('#DB7A84', 0.36, 0.32));
+  tongue.position.set(0, 1.588, 0.042);
+  oralGroup.add(tongue);
+
+  const salivaryMat = makeOrganMat('#E5AC8E', 0.44, 0.2);
+  const salivaryPairs = buildSymmetricPair((sign) => {
+    const g = new THREE.Group();
+    const parotid = new THREE.Mesh(new THREE.SphereGeometry(0.013, 12, 10), salivaryMat);
+    parotid.scale.set(0.55, 1.25, 0.92);
+    parotid.position.set(sign * 0.056, 1.610, 0.012);
+    g.add(parotid);
+
+    const submand = new THREE.Mesh(new THREE.SphereGeometry(0.0095, 10, 8), salivaryMat);
+    submand.scale.set(0.9, 0.72, 1.1);
+    submand.position.set(sign * 0.028, 1.560, 0.036);
+    g.add(submand);
+    return g;
+  });
+  oralGroup.add(salivaryPairs);
+  tagAnatomyPart(oralGroup, 'oral_tongue_salivary', 'digestive');
+  digestiveGroup.add(oralGroup);
 
   // Esophagus
   const esoPts = [
@@ -604,6 +763,75 @@ export function buildAllOrganSystems(
   tagAnatomyPart(sciaticGroup, 'sciatic_nerves', 'nervous');
   nervousGroup.add(sciaticGroup);
 
+  // Eyes & Optic Nerves (sculpted eyeballs + iris + pupils + optic chiasm)
+  const eyesGroup = buildSymmetricPair((sign) => {
+    const g = new THREE.Group();
+    const sclera = new THREE.Mesh(
+      new THREE.SphereGeometry(0.0125, 16, 14),
+      new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#F8FAFC'),
+        roughness: 0.16,
+        clearcoat: 0.6,
+      }),
+    );
+    sclera.position.set(sign * 0.025, 1.644, 0.068);
+    g.add(sclera);
+
+    const iris = new THREE.Mesh(
+      new THREE.SphereGeometry(0.0064, 12, 10),
+      new THREE.MeshStandardMaterial({ color: new THREE.Color('#3B82A6'), roughness: 0.25 }),
+    );
+    iris.scale.set(1, 1, 0.45);
+    iris.position.set(sign * 0.025, 1.644, 0.0785);
+    g.add(iris);
+
+    const pupil = new THREE.Mesh(
+      new THREE.SphereGeometry(0.0032, 10, 8),
+      new THREE.MeshStandardMaterial({ color: new THREE.Color('#0F172A'), roughness: 0.15 }),
+    );
+    pupil.scale.set(1, 1, 0.4);
+    pupil.position.set(sign * 0.025, 1.644, 0.0802);
+    g.add(pupil);
+
+    // Optic nerve running back to optic chiasm
+    const opticPts = [
+      new THREE.Vector3(sign * 0.025, 1.644, 0.056),
+      new THREE.Vector3(sign * 0.014, 1.642, 0.032),
+      new THREE.Vector3(0, 1.642, 0.014),
+    ];
+    g.add(new THREE.Mesh(createTaperedTube(opticPts, 0.0026, 10, 6, true), nerveMat));
+    return g;
+  });
+  tagAnatomyPart(eyesGroup, 'eyes_optic', 'nervous');
+  nervousGroup.add(eyesGroup);
+
+  // Inner Ears & Vestibular System (Cochlea + Semicircular Balance Canals)
+  const innerEarMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#E8B468'),
+    roughness: 0.36,
+    metalness: 0.05,
+  });
+  const innerEarGroup = buildSymmetricPair((sign) => {
+    const g = new THREE.Group();
+    g.position.set(sign * 0.056, 1.635, -0.014);
+
+    // Spiral cochlea nub
+    const cochlea = new THREE.Mesh(new THREE.SphereGeometry(0.0065, 12, 10), innerEarMat);
+    cochlea.position.set(sign * -0.005, -0.002, 0.005);
+    g.add(cochlea);
+
+    // 3 orthogonal semicircular balance canals
+    const c1 = new THREE.Mesh(new THREE.TorusGeometry(0.0065, 0.0014, 6, 14), innerEarMat);
+    const c2 = new THREE.Mesh(new THREE.TorusGeometry(0.006, 0.0014, 6, 14), innerEarMat);
+    c2.rotation.y = Math.PI / 2;
+    const c3 = new THREE.Mesh(new THREE.TorusGeometry(0.0058, 0.0014, 6, 14), innerEarMat);
+    c3.rotation.x = Math.PI / 2;
+    g.add(c1, c2, c3);
+    return g;
+  });
+  tagAnatomyPart(innerEarGroup, 'inner_ear', 'nervous');
+  nervousGroup.add(innerEarGroup);
+
   // =========================================================================
   // 5. ENDOCRINE & LYMPHATIC (THYROID, THYMUS, SPLEEN, ADRENALS)
   // =========================================================================
@@ -661,6 +889,63 @@ export function buildAllOrganSystems(
   });
   tagAnatomyPart(adrenalGroup, 'adrenal_glands', 'endocrine');
   endocrineGroup.add(adrenalGroup);
+
+  // Pituitary & Pineal Glands (master cranial endocrine glands at brain base)
+  const pitGroup = new THREE.Group();
+  const pitMat = makeOrganMat('#BC6FA8', 0.32, 0.34);
+  const pituitary = new THREE.Mesh(new THREE.SphereGeometry(0.0072, 12, 10), pitMat);
+  pituitary.position.set(0, 1.638, 0.008);
+  pitGroup.add(pituitary);
+
+  const pineal = new THREE.Mesh(new THREE.SphereGeometry(0.0052, 10, 8), makeOrganMat('#D68AC0'));
+  pineal.position.set(0, 1.652, -0.018);
+  pitGroup.add(pineal);
+  tagAnatomyPart(pitGroup, 'pituitary_gland', 'endocrine');
+  endocrineGroup.add(pitGroup);
+
+  // Lymph Nodes & Lymphatic Trunks (Cervical, Axillary, Inguinal clusters + Thoracic Duct)
+  const lymphGroup = new THREE.Group();
+  const lymphMat = makeOrganMat('#67A87A', 0.36, 0.25);
+  const lymphTrunkMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#77BA8A'),
+    roughness: 0.42,
+  });
+  // Central thoracic duct
+  const ductPts = [
+    new THREE.Vector3(0.012, 1.02, -0.014),
+    new THREE.Vector3(0.010, 1.24, -0.016),
+    new THREE.Vector3(0.022, 1.40, 0.006),
+  ];
+  lymphGroup.add(new THREE.Mesh(createTaperedTube(ductPts, 0.0024, 16, 6, true), lymphTrunkMat));
+
+  // Paired cervical, axillary, and inguinal lymph node clusters
+  const nodeClusters = buildSymmetricPair((sign) => {
+    const g = new THREE.Group();
+    const coords: [number, number, number][] = [
+      // Cervical (neck)
+      [sign * 0.036, 1.522, 0.012],
+      [sign * 0.040, 1.494, 0.008],
+      [sign * 0.038, 1.466, 0.006],
+      // Axillary (armpit)
+      [sign * (props.chestW * 0.88), 1.362, 0.002],
+      [sign * (props.chestW * 0.96), 1.342, -0.004],
+      [sign * (props.chestW * 0.82), 1.326, 0.008],
+      // Inguinal (groin)
+      [sign * 0.068, 0.858, 0.056],
+      [sign * 0.082, 0.842, 0.050],
+      [sign * 0.062, 0.832, 0.052],
+    ];
+    for (const [x, y, z] of coords) {
+      const node = new THREE.Mesh(new THREE.SphereGeometry(0.0065, 10, 8), lymphMat);
+      node.scale.set(0.82, 1.25, 0.82);
+      node.position.set(x, y, z);
+      g.add(node);
+    }
+    return g;
+  });
+  lymphGroup.add(nodeClusters);
+  tagAnatomyPart(lymphGroup, 'lymph_nodes', 'endocrine');
+  endocrineGroup.add(lymphGroup);
 
   // =========================================================================
   // 6. URINARY SYSTEM (KIDNEYS + URETERS + BLADDER)

@@ -119,6 +119,28 @@ export const ANATOMY_PARTS: AnatomyPart[] = [
     calloutAnchor: [0.06, 1.57, 0.07],
   },
   {
+    id: 'hyoid_bone',
+    name: 'Hyoid Bone',
+    latinName: 'Os hyoideum',
+    system: 'skeletal',
+    region: 'neck',
+    color: '#F2EBD9',
+    summary:
+      'Horseshoe-shaped floating bone in the upper anterior neck—the only bone in the human body that does not articulate directly with any other bone.',
+    functions: [
+      'Anchors the base of the tongue and floor-of-mouth muscles for speech.',
+      'Suspends the larynx and elevates it during safe swallowing.',
+      'Balances muscular tension between the jaw, skull base, and sternum.',
+    ],
+    facts: [
+      { label: 'Unique Trait', value: 'Only floating (unarticulated) bone' },
+      { label: 'Muscles', value: 'Suprahyoid & infrahyoid groups' },
+    ],
+    cameraTarget: [0, 1.528, 0.036],
+    cameraOffset: [0.22, 0.02, 0.44],
+    calloutAnchor: [0.02, 1.528, 0.045],
+  },
+  {
     id: 'cervical_spine',
     name: 'Cervical Spine (C1–C7)',
     latinName: 'Vertebrae cervicales',
@@ -470,6 +492,72 @@ export const ANATOMY_PARTS: AnatomyPart[] = [
     cameraOffset: [0.38, 0.14, 0.62],
     calloutAnchor: [0.10, 0.05, 0.09],
   },
+  {
+    id: 'shoulder_joint',
+    name: 'Shoulder Joint & Rotator Cuff',
+    latinName: 'Articulatio humeri',
+    system: 'skeletal',
+    region: 'upper-limb',
+    color: '#B9D7E8',
+    summary:
+      'Most mobile ball-and-socket joint in the body, stabilized by a fibrocartilage glenoid labrum and four deep rotator cuff tendons.',
+    functions: [
+      'Permits near-spherical 360° circumduction for throwing, lifting, and reaching.',
+      'Glenoid labrum deepens the shallow socket to prevent dislocation.',
+      'Rotator cuff dynamically centers the humeral head during arm elevation.',
+    ],
+    facts: [
+      { label: 'Joint Type', value: 'Synovial ball-and-socket' },
+      { label: 'Cuff Tendons', value: '4 stabilizing cuff muscles' },
+    ],
+    cameraTarget: [0.20, 1.388, -0.008],
+    cameraOffset: [0.46, 0.08, 0.60],
+    calloutAnchor: [0.21, 1.40, 0.01],
+  },
+  {
+    id: 'hip_joint',
+    name: 'Hip Joint & Acetabular Labrum',
+    latinName: 'Articulatio coxae',
+    system: 'skeletal',
+    region: 'pelvis',
+    color: '#B9D7E8',
+    summary:
+      'Deep, weight-bearing ball-and-socket articulation sealing the femoral head tightly within the pelvic acetabulum.',
+    functions: [
+      'Transmits full standing, walking, and running loads smoothly from trunk to legs.',
+      'Acetabular labrum creates a suction seal retaining lubricating synovial fluid.',
+      'Reinforced by three of the strongest capsular ligaments in the human body.',
+    ],
+    facts: [
+      { label: 'Joint Type', value: 'Deep ball-and-socket' },
+      { label: 'Peak Load', value: '3–6× body weight when running' },
+    ],
+    cameraTarget: [0.09, 0.844, 0.004],
+    cameraOffset: [0.42, 0.06, 0.68],
+    calloutAnchor: [0.10, 0.85, 0.03],
+  },
+  {
+    id: 'knee_ligaments',
+    name: 'Knee Menisci & Cruciate Ligaments',
+    latinName: 'Menisci et Ligamenta cruciata (ACL/PCL)',
+    system: 'skeletal',
+    region: 'lower-limb',
+    color: '#C5DFEE',
+    summary:
+      'Twin C-shaped shock-absorbing fibrocartilage menisci and criss-crossing internal ACL/PCL ligaments stabilizing the knee hinge.',
+    functions: [
+      'Menisci disperse compressive impact across the tibial plateau and protect cartilage.',
+      'ACL prevents excessive forward sliding and rotational twisting of the tibia.',
+      'PCL checks backward tibial displacement when descending stairs or decelerating.',
+    ],
+    facts: [
+      { label: 'Key Bands', value: 'ACL, PCL, MCL, LCL' },
+      { label: 'Cushions', value: 'Medial & lateral menisci' },
+    ],
+    cameraTarget: [0.09, 0.453, 0.008],
+    cameraOffset: [0.36, 0.04, 0.56],
+    calloutAnchor: [0.10, 0.453, 0.03],
+  },
 
   // =========================================================================
   // MUSCULAR SYSTEM (STRIATED CRIMSON / TERRACOTTA)
@@ -760,6 +848,94 @@ export const ANATOMY_PARTS: AnatomyPart[] = [
     cameraOffset: [0.36, 0.05, -0.82],
     calloutAnchor: [0.11, 0.30, -0.07],
   },
+  {
+    id: 'facial_muscles',
+    name: 'Facial & Jaw Muscles (Masseter)',
+    latinName: 'Musculi masticatorii (Masseter & Temporalis)',
+    system: 'muscular',
+    region: 'head',
+    color: '#C65753',
+    summary:
+      'High-force chewing musculature spanning the temples and jawline alongside delicate muscles of facial expression.',
+    functions: [
+      'Masseter generates the highest bite pressure relative to weight of any muscle.',
+      'Temporalis elevates and retracts the mandible during chewing.',
+      'Common site of clenching fatigue, jaw ache, and temple tension headaches.',
+    ],
+    facts: [
+      { label: 'Innervation', value: 'Trigeminal nerve (CN V3)' },
+      { label: 'Key Pair', value: 'Masseter & Temporalis' },
+    ],
+    cameraTarget: [0.05, 1.63, 0.03],
+    cameraOffset: [0.36, 0.04, 0.48],
+    calloutAnchor: [0.06, 1.61, 0.04],
+  },
+  {
+    id: 'erector_spinae',
+    name: 'Erector Spinae (Deep Back)',
+    latinName: 'Musculus erector spinae',
+    system: 'muscular',
+    region: 'back',
+    color: '#AE4441',
+    summary:
+      'Long paired vertical columns of deep postural muscles running alongside the entire vertebral column from sacrum to upper back.',
+    functions: [
+      'Holds the spine upright against gravity during sitting, standing, and walking.',
+      'Extends and laterally bends the trunk while decelerating forward bending.',
+      'Protects intervertebral discs from shear loads during lifting.',
+    ],
+    facts: [
+      { label: 'Columns', value: 'Iliocostalis, Longissimus, Spinalis' },
+      { label: 'Fiber Type', value: 'High endurance slow-twitch' },
+    ],
+    cameraTarget: [0, 1.15, -0.06],
+    cameraOffset: [-0.30, 0.06, -0.88],
+    calloutAnchor: [0.04, 1.16, -0.07],
+  },
+  {
+    id: 'hip_flexors',
+    name: 'Hip Flexors (Iliopsoas)',
+    latinName: 'Musculus iliopsoas',
+    system: 'muscular',
+    region: 'pelvis',
+    color: '#BD4E4B',
+    summary:
+      'Deep core-to-thigh muscle group uniting the psoas major (from the lumbar spine) and iliacus to drive thigh elevation.',
+    functions: [
+      'Primary hip flexor lifting the thigh forward during walking, sprinting, and climbing.',
+      'Stabilizes the lumbar spine and pelvic tilt in standing posture.',
+      'Prone to adaptive tightness during prolonged desk sitting.',
+    ],
+    facts: [
+      { label: 'Components', value: 'Psoas major + Iliacus' },
+      { label: 'Span', value: 'T12–L5 spine to inner femur' },
+    ],
+    cameraTarget: [0.06, 0.94, 0.01],
+    cameraOffset: [0.34, 0.05, 0.72],
+    calloutAnchor: [0.06, 0.94, 0.03],
+  },
+  {
+    id: 'tibialis_anterior',
+    name: 'Shin & Ankle Muscles (Tibialis Anterior)',
+    latinName: 'Musculus tibialis anterior',
+    system: 'muscular',
+    region: 'lower-limb',
+    color: '#C2504C',
+    summary:
+      'Elongated anterior lower-leg muscle running beside the shinbone to lift the forefoot and control heel-strike impact.',
+    functions: [
+      'Dorsiflexes the ankle so toes clear the ground on every step.',
+      'Slows foot slap after heel strike during walking and running.',
+      'Supports the medial longitudinal arch of the foot.',
+    ],
+    facts: [
+      { label: 'Innervation', value: 'Deep fibular nerve' },
+      { label: 'Overuse', value: 'Linked to medial/anterior shin splints' },
+    ],
+    cameraTarget: [0.10, 0.28, 0.02],
+    cameraOffset: [0.40, 0.05, 0.76],
+    calloutAnchor: [0.11, 0.29, 0.03],
+  },
 
   // =========================================================================
   // NERVOUS SYSTEM (BRAIN CORAL + GOLDEN NEURAL PATHWAYS)
@@ -896,6 +1072,50 @@ export const ANATOMY_PARTS: AnatomyPart[] = [
     cameraOffset: [0.42, 0.06, -0.92],
     calloutAnchor: [0.09, 0.72, -0.03],
   },
+  {
+    id: 'eyes_optic',
+    name: 'Eyes & Optic Nerves',
+    latinName: 'Bulbus oculi et Nervus opticus',
+    system: 'nervous',
+    region: 'head',
+    color: '#4E94B8',
+    summary:
+      'Paired optical sensory organs capturing light onto retinal photoreceptors and transmitting visual signals via the optic nerves to the visual cortex.',
+    functions: [
+      'Cornea and adjustable lens focus crisp images onto ~126 million retinal rods and cones.',
+      'Iris regulates pupil diameter to adapt instantaneously to ambient brightness.',
+      'Optic nerves cross partially at the optic chiasm to enable 3D binocular depth perception.',
+    ],
+    facts: [
+      { label: 'Diameter', value: '~24 mm per eyeball' },
+      { label: 'Cranial Nerve', value: 'Optic nerve (CN II)' },
+    ],
+    cameraTarget: [0, 1.644, 0.068],
+    cameraOffset: [0.16, 0.02, 0.42],
+    calloutAnchor: [0.03, 1.648, 0.085],
+  },
+  {
+    id: 'inner_ear',
+    name: 'Inner Ears & Vestibular System',
+    latinName: 'Auris interna (Cochlea et Vestibulum)',
+    system: 'nervous',
+    region: 'head',
+    color: '#E8B468',
+    summary:
+      'Fluid-filled spiral cochlea and three perpendicular semicircular canals deep inside the temporal bone governing hearing and 3D balance.',
+    functions: [
+      'Cochlear hair cells convert sound vibrations into electrical auditory impulses.',
+      'Semicircular canals detect angular head rotation across pitch, yaw, and roll.',
+      'Otolith organs sense gravity and linear acceleration to keep vision steady while moving.',
+    ],
+    facts: [
+      { label: 'Canals', value: '3 orthogonal balance loops/side' },
+      { label: 'Cranial Nerve', value: 'Vestibulocochlear (CN VIII)' },
+    ],
+    cameraTarget: [0.056, 1.635, -0.014],
+    cameraOffset: [0.36, 0.04, 0.34],
+    calloutAnchor: [0.065, 1.638, -0.010],
+  },
 
   // =========================================================================
   // CARDIOVASCULAR SYSTEM (HEART + ARTERIES + VEINS)
@@ -965,6 +1185,28 @@ export const ANATOMY_PARTS: AnatomyPart[] = [
     cameraTarget: [-0.03, 1.16, 0.01],
     cameraOffset: [-0.34, 0.08, 0.96],
     calloutAnchor: [-0.04, 1.35, 0.03],
+  },
+  {
+    id: 'pulmonary_vessels',
+    name: 'Pulmonary Arteries & Veins',
+    latinName: 'Arteriae et Venae pulmonales',
+    system: 'cardiovascular',
+    region: 'chest',
+    color: '#5A5FA8',
+    summary:
+      'Dedicated low-pressure vascular bridge carrying deoxygenated blood from the right ventricle to the lungs and returning freshly oxygenated blood to the left atrium.',
+    functions: [
+      'Pulmonary arteries are the only arteries in adults carrying oxygen-poor blood.',
+      'Four pulmonary veins deliver oxygen-rich blood directly back to the left atrium.',
+      'Operates at ~1/6th of systemic arterial pressure to protect delicate lung alveoli.',
+    ],
+    facts: [
+      { label: 'Circuit', value: 'Pulmonary gas-exchange loop' },
+      { label: 'Flow Share', value: '100% of cardiac output' },
+    ],
+    cameraTarget: [0.01, 1.33, 0.018],
+    cameraOffset: [0.24, 0.05, 0.56],
+    calloutAnchor: [-0.03, 1.345, 0.025],
   },
 
   // =========================================================================
@@ -1036,10 +1278,76 @@ export const ANATOMY_PARTS: AnatomyPart[] = [
     cameraOffset: [0.28, 0.06, 0.66],
     calloutAnchor: [0.09, 1.33, 0.06],
   },
+  {
+    id: 'sinuses_nasal',
+    name: 'Nasal Cavity & Paranasal Sinuses',
+    latinName: 'Cavitas nasi et Sinus paranasales',
+    system: 'respiratory',
+    region: 'head',
+    color: '#8AC4E8',
+    summary:
+      'Air-filled frontal, maxillary, ethmoid, and sphenoid chambers surrounding the nasal airway lined with mucus-clearing cilia.',
+    functions: [
+      'Warms, humidifies, and filters inhaled air before it reaches the lower airways.',
+      'Lightens the front of the skull and adds acoustic resonance to the human voice.',
+      'Produces nitric oxide and protective mucus trapping dust and airborne microbes.',
+    ],
+    facts: [
+      { label: 'Sinus Pairs', value: 'Frontal, Maxillary, Ethmoid, Sphenoid' },
+      { label: 'Drainage', value: 'Microscopic ostia into nasal cavity' },
+    ],
+    cameraTarget: [0, 1.636, 0.058],
+    cameraOffset: [0.18, 0.03, 0.44],
+    calloutAnchor: [0.024, 1.664, 0.072],
+  },
 
   // =========================================================================
   // DIGESTIVE SYSTEM
   // =========================================================================
+  {
+    id: 'teeth',
+    name: 'Teeth & Dental Arches',
+    latinName: 'Dentes',
+    system: 'digestive',
+    region: 'head',
+    color: '#F5EFE0',
+    summary:
+      'Thirty-two mineralized adult teeth arranged in upper maxillary and lower mandibular arches capped with the hardest substance in the human body—enamel.',
+    functions: [
+      'Incisors cut, canines tear, and premolars/molars grind food to initiate digestion.',
+      'Dentin and inner vascular pulp provide sensory feedback to temperature and pressure.',
+      'Support clear speech articulation and lower facial height.',
+    ],
+    facts: [
+      { label: 'Adult Count', value: '32 permanent teeth' },
+      { label: 'Hardest Layer', value: 'Hydroxyapatite dental enamel' },
+    ],
+    cameraTarget: [0, 1.588, 0.058],
+    cameraOffset: [0.16, 0.01, 0.42],
+    calloutAnchor: [0.02, 1.592, 0.078],
+  },
+  {
+    id: 'oral_tongue_salivary',
+    name: 'Tongue & Salivary Glands',
+    latinName: 'Lingua et Glandulae salivariae',
+    system: 'digestive',
+    region: 'head',
+    color: '#DB7A84',
+    summary:
+      'Agile muscular taste and speech organ paired with the parotid, submandibular, and sublingual glands secreting enzyme-rich saliva.',
+    functions: [
+      'Blends chewed food with salivary amylase to begin starch breakdown and form a bolus.',
+      'Houses ~8,000–10,000 taste buds detecting sweet, salty, sour, bitter, and umami.',
+      'Saliva lubricates mucosa, neutralizes oral acids, and delivers antimicrobial IgA.',
+    ],
+    facts: [
+      { label: 'Daily Saliva', value: '~0.75–1.5 liters/day' },
+      { label: 'Major Glands', value: 'Parotid, Submandibular, Sublingual' },
+    ],
+    cameraTarget: [0.02, 1.595, 0.036],
+    cameraOffset: [0.26, 0.02, 0.46],
+    calloutAnchor: [0.055, 1.610, 0.022],
+  },
   {
     id: 'esophagus',
     name: 'Esophagus',
@@ -1285,6 +1593,50 @@ export const ANATOMY_PARTS: AnatomyPart[] = [
     cameraTarget: [0, 1.09, -0.03],
     cameraOffset: [0.24, 0.04, -0.56],
     calloutAnchor: [0.055, 1.10, -0.03],
+  },
+  {
+    id: 'pituitary_gland',
+    name: 'Pituitary & Pineal Glands',
+    latinName: 'Hypophysis et Corpus pineale',
+    system: 'endocrine',
+    region: 'head',
+    color: '#BC6FA8',
+    summary:
+      'Pea-sized master endocrine pituitary at the skull base paired with the melatonin-secreting pineal gland deep within the brain.',
+    functions: [
+      'Pituitary directs the thyroid, adrenals, growth hormone, and reproductive axes.',
+      'Posterior pituitary releases oxytocin and antidiuretic hormone (ADH) for water balance.',
+      'Pineal gland secretes melatonin in darkness to synchronize circadian sleep rhythms.',
+    ],
+    facts: [
+      { label: 'Pituitary Size', value: '~1 cm (~0.5 grams)' },
+      { label: 'Key Role', value: 'Master hormonal & sleep clock' },
+    ],
+    cameraTarget: [0, 1.644, -0.004],
+    cameraOffset: [0.24, 0.04, 0.42],
+    calloutAnchor: [0, 1.644, 0.012],
+  },
+  {
+    id: 'lymph_nodes',
+    name: 'Lymph Nodes & Lymphatic Trunks',
+    latinName: 'Nodi lymphatici et Ductus thoracicus',
+    system: 'endocrine',
+    region: 'chest',
+    color: '#67A87A',
+    summary:
+      'Distributed immune surveillance clusters across the neck (cervical), armpits (axillary), and groin (inguinal) linked by the thoracic lymphatic duct.',
+    functions: [
+      'Filter interstitial lymph fluid to trap bacteria, viruses, and abnormal cells.',
+      'Rapidly expand B- and T-lymphocytes during infection, causing temporary tender swelling.',
+      'Return ~2–3 liters of leaked tissue fluid and absorbed dietary fats back to venous blood daily.',
+    ],
+    facts: [
+      { label: 'Node Count', value: '~500–600 nodes body-wide' },
+      { label: 'Main Duct', value: 'Thoracic duct' },
+    ],
+    cameraTarget: [0, 1.32, 0.01],
+    cameraOffset: [0.36, 0.06, 0.92],
+    calloutAnchor: [0.04, 1.50, 0.02],
   },
 
   // =========================================================================

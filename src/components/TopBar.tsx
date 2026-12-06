@@ -1,7 +1,10 @@
 import { Download, Moon, PanelRight, Search, Sun, X } from 'lucide-react';
-import type { Gender } from '../types/anatomy';
+import { UI_STRINGS } from '../i18n/ui';
+import type { Gender, Language } from '../types/anatomy';
 
 interface TopBarProps {
+  language: Language;
+  onLanguageChange: (lang: Language) => void;
   gender: Gender;
   onGenderChange: (gender: Gender) => void;
   searchQuery: string;
@@ -15,6 +18,8 @@ interface TopBarProps {
 }
 
 export function TopBar({
+  language,
+  onLanguageChange,
   gender,
   onGenderChange,
   searchQuery,
@@ -26,6 +31,8 @@ export function TopBar({
   mobilePanelOpen,
   onToggleMobilePanel,
 }: TopBarProps) {
+  const t = UI_STRINGS[language];
+
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -46,7 +53,7 @@ export function TopBar({
         </div>
 
         {/* Gender Segmented Control */}
-        <div className="gender-switch" role="radiogroup" aria-label="Model gender">
+        <div className="gender-switch" role="radiogroup" aria-label={t.modelGenderAria}>
           <button
             type="button"
             role="radio"
@@ -54,7 +61,7 @@ export function TopBar({
             className={`gender-btn ${gender === 'male' ? 'is-active' : ''}`}
             onClick={() => onGenderChange('male')}
           >
-            Male
+            {t.male}
           </button>
           <button
             type="button"
@@ -63,7 +70,7 @@ export function TopBar({
             className={`gender-btn ${gender === 'female' ? 'is-active' : ''}`}
             onClick={() => onGenderChange('female')}
           >
-            Female
+            {t.female}
           </button>
         </div>
       </div>
@@ -76,19 +83,41 @@ export function TopBar({
             className="search-input"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search organs, bones, symptoms..."
-            aria-label="Search anatomy and symptoms"
+            placeholder={t.searchPlaceholder}
+            aria-label={t.searchAria}
           />
           {searchQuery && (
             <button
               type="button"
               className="search-clear"
               onClick={() => onSearchChange('')}
-              aria-label="Clear search"
+              aria-label={t.clearSearch}
             >
               <X size={13} />
             </button>
           )}
+        </div>
+
+        {/* Language Segmented Control (EN / ID) */}
+        <div className="lang-switch" role="radiogroup" aria-label={t.languageAria}>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={language === 'en'}
+            className={`lang-btn ${language === 'en' ? 'is-active' : ''}`}
+            onClick={() => onLanguageChange('en')}
+          >
+            EN
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={language === 'id'}
+            className={`lang-btn ${language === 'id' ? 'is-active' : ''}`}
+            onClick={() => onLanguageChange('id')}
+          >
+            ID
+          </button>
         </div>
 
         {canInstall && (
@@ -96,10 +125,10 @@ export function TopBar({
             type="button"
             className="icon-pill install-pill"
             onClick={onInstall}
-            title="Install Humanitor PWA"
+            title={t.installTitle}
           >
             <Download size={14} />
-            <span>Install</span>
+            <span>{t.install}</span>
           </button>
         )}
 
@@ -107,8 +136,8 @@ export function TopBar({
           type="button"
           className="icon-btn"
           onClick={onToggleTheme}
-          aria-label={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
-          title={theme === 'light' ? 'Dark mode' : 'Light mode'}
+          aria-label={theme === 'light' ? t.switchToDark : t.switchToLight}
+          title={theme === 'light' ? t.darkMode : t.lightMode}
         >
           {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
         </button>
@@ -117,7 +146,7 @@ export function TopBar({
           type="button"
           className={`icon-btn mobile-panel-toggle ${mobilePanelOpen ? 'is-active' : ''}`}
           onClick={onToggleMobilePanel}
-          aria-label={mobilePanelOpen ? 'Hide anatomy panel' : 'Show anatomy panel'}
+          aria-label={mobilePanelOpen ? t.hidePanel : t.showPanel}
         >
           <PanelRight size={16} />
         </button>

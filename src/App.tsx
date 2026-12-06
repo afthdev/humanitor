@@ -11,12 +11,15 @@ import { ANATOMY_PART_MAP, getPartsForGender } from './data/anatomyParts';
 import { FILTER_PRESETS } from './data/systems';
 import { getSymptomsForGender } from './data/symptoms';
 import { usePwaInstall } from './hooks/usePwaInstall';
+import { getPartDisplayName, localizeSymptom } from './i18n/localize';
+import { UI_STRINGS } from './i18n/ui';
 import type { SceneVisualState } from './scene/HumanSceneController';
 import type {
   AnatomyPart,
   CameraViewId,
   FilterPresetId,
   Gender,
+  Language,
   SystemId,
   SystemVisibilityMap,
 } from './types/anatomy';
@@ -33,10 +36,21 @@ function getInitialTheme(): 'light' | 'dark' {
   return 'light';
 }
 
+function getInitialLanguage(): Language {
+  try {
+    const saved = window.localStorage.getItem('humanitor-lang');
+    if (saved === 'en' || saved === 'id') return saved;
+  } catch {
+    // Ignore storage restriction
+  }
+  return 'en';
+}
+
 export function App() {
   const viewportRef = useRef<AnatomyViewportHandle | null>(null);
   const { canInstall, promptInstall } = usePwaInstall();
 
+  const [language, setLanguage] = useState<Language>(getInitialLanguage);
   const [gender, setGender] = useState<Gender>('male');
   const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme);
   const [searchQuery, setSearchQuery] = useState('');
@@ -57,6 +71,8 @@ export function App() {
   const [selectedSymptomId, setSelectedSymptomId] = useState<string | null>(null);
   const [isolatedPartId, setIsolatedPartId] = useState<string | null>(null);
 
+  const t = UI_STRINGS[language];
+
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     try {
@@ -65,6 +81,15 @@ export function App() {
       // Ignore storage restriction
     }
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+    try {
+      window.localStorage.setItem('humanitor-lang', language);
+    } catch {
+      // Ignore storage restriction
+    }
+  }, [language]);
 
   const genderParts = useMemo(() => getPartsForGender(gender), [gender]);
   const genderSymptoms = useMemo(() => getSymptomsForGender(gender), [gender]);
@@ -80,6 +105,11 @@ export function App() {
         ? genderSymptoms.find((s) => s.id === selectedSymptomId) ?? null
         : null,
     [selectedSymptomId, genderSymptoms],
+  );
+
+  const localizedActiveSymptom = useMemo(
+    () => (selectedSymptom ? localizeSymptom(selectedSymptom, language) : null),
+    [selectedSymptom, language],
   );
 
   const highlightedPartIds = useMemo(
@@ -169,7 +199,6 @@ export function App() {
       } else if (part.system === 'muscular') {
         setMuscleOpacity((o) => Math.max(o, 0.78));
       } else {
-        // Internal organ or bone: soften outer layers if opaque so it's clearly seen
         setSkinOpacity((o) => Math.min(o, 0.22));
         setMuscleOpacity((o) => Math.min(o, 0.25));
       }
@@ -265,6 +294,8 @@ export function App() {
   return (
     <div className="app-shell">
       <TopBar
+        language={language}
+        onLanguageChange={setLanguage}
         gender={gender}
         onGenderChange={handleGenderChange}
         searchQuery={searchQuery}
@@ -281,23 +312,30 @@ export function App() {
         <section className="stage-area">
           <AnatomyViewport
             ref={viewportRef}
+            language={language}
             visualState={visualState}
             onSelectPart={handleSelectPart}
           />
 
           {/* Subtle Active Symptom Highlight Banner */}
-          {selectedSymptom && (
+          {localizedActiveSymptom && (
             <div className="stage-banner" role="status">
-              <span className={`sev-dot sev-${selectedSymptom.severity}`} aria-hidden="true" />
+              <span
+                className={`sev-dot sev-${localizedActiveSymptom.severity}`}
+                aria-hidden="true"
+              />
               <span className="stage-banner-text">
-                <strong>{selectedSymptom.name}</strong>
-                <span> · {selectedSymptom.affectedPartIds.length} structures highlighted</span>
+                <strong>{localizedActiveSymptom.name}</strong>
+                <span>
+                  {' '}
+                  · {t.structuresHighlighted(localizedActiveSymptom.affectedPartIds.length)}
+                </span>
               </span>
               <button
                 type="button"
                 className="ghost-close"
                 onClick={handleClearSymptom}
-                aria-label="Clear symptom highlight"
+                aria-label={t.clearSymptomHighlight}
               >
                 <X size={13} />
               </button>
@@ -313,13 +351,14 @@ export function App() {
                 aria-hidden="true"
               />
               <span className="stage-banner-text">
-                Isolated: <strong>{selectedPart.name}</strong>
+                {t.isolatedPrefix}{' '}
+                <strong>{getPartDisplayName(selectedPart, language)}</strong>
               </span>
               <button
                 type="button"
                 className="ghost-close"
                 onClick={() => setIsolatedPartId(null)}
-                aria-label="Exit isolate mode"
+                aria-label={t.exitIsolate}
               >
                 <X size={13} />
               </button>
@@ -327,6 +366,7 @@ export function App() {
           )}
 
           <FilterDock
+            language={language}
             activePreset={activePreset}
             onSelectPreset={handleSelectPreset}
             visibility={visibility}
@@ -342,6 +382,7 @@ export function App() {
         </section>
 
         <InspectorPanel
+          language={language}
           tab={activeTab}
           onTabChange={setActiveTab}
           gender={gender}

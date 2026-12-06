@@ -79,6 +79,60 @@ export const SYMPTOMS: Symptom[] = [
     cameraTarget: [0.19, 1.18, 0.01],
     cameraOffset: [0.64, 0.08, 0.88],
   },
+  {
+    id: 'eye_strain_blurred',
+    name: 'Eye Strain & Blurred Vision',
+    category: 'head-neuro',
+    severity: 'mild',
+    summary:
+      'Aching behind the eyes, dry irritation, light sensitivity, or temporary focus blur involving the eye lens muscles, optic pathways, and visual cortex.',
+    affectedPartIds: ['eyes_optic', 'cerebrum', 'facial_muscles'],
+    possibleCauses: [
+      'Prolonged screen exposure and reduced blink rate (digital eye strain)',
+      'Uncorrected refractive error (myopia, astigmatism, presbyopia)',
+      'Dry eye syndrome or migraine visual aura',
+    ],
+    whenToSeekCare:
+      'Seek immediate eye care for sudden vision loss, flashes of light with new floaters, severe eye pain, or chemical/physical eye injury.',
+    cameraTarget: [0, 1.644, 0.06],
+    cameraOffset: [0.20, 0.03, 0.48],
+  },
+  {
+    id: 'tinnitus_ear_pressure',
+    name: 'Ear Ringing (Tinnitus) & Fullness',
+    category: 'head-neuro',
+    severity: 'mild',
+    summary:
+      'Ringing, buzzing, muffled hearing, or pressure deep behind the ear canal linked to cochlear hair cells, middle-ear pressure, or adjacent jaw tension.',
+    affectedPartIds: ['inner_ear', 'brainstem', 'mandible'],
+    possibleCauses: [
+      'Loud noise exposure or age-related cochlear sensitivity',
+      'Eustachian tube congestion from colds or altitude changes',
+      'Earwax buildup or TMJ jaw-joint proximity irritation',
+    ],
+    whenToSeekCare:
+      'See a clinician promptly for sudden one-sided hearing loss, pulsatile heartbeat-like ringing, ear discharge, or spinning vertigo.',
+    cameraTarget: [0.05, 1.635, -0.01],
+    cameraOffset: [0.36, 0.04, 0.42],
+  },
+  {
+    id: 'toothache_jaw_sensitivity',
+    name: 'Toothache & Dental Sensitivity',
+    category: 'head-neuro',
+    severity: 'mild',
+    summary:
+      'Sharp twinges to hot/cold foods or throbbing ache along the upper or lower dental arches, sometimes radiating into the jawbone or ear.',
+    affectedPartIds: ['teeth', 'mandible', 'facial_muscles'],
+    possibleCauses: [
+      'Enamel erosion, dental cavity, or cracked tooth',
+      'Gum inflammation (gingivitis) or root abscess',
+      'Nighttime jaw clenching (bruxism) or sinus pressure over upper molars',
+    ],
+    whenToSeekCare:
+      'Seek prompt dental or medical care for facial/cheek swelling, fever, trouble opening the mouth, or throbbing pain disrupting sleep.',
+    cameraTarget: [0, 1.59, 0.05],
+    cameraOffset: [0.22, 0.01, 0.48],
+  },
 
   // =========================================================================
   // CHEST & CARDIAC
@@ -182,6 +236,60 @@ export const SYMPTOMS: Symptom[] = [
     cameraTarget: [0, 1.37, 0.03],
     cameraOffset: [0.28, 0.06, 0.72],
   },
+  {
+    id: 'sinus_congestion',
+    name: 'Sinus Congestion & Facial Pressure',
+    category: 'respiratory',
+    severity: 'mild',
+    summary:
+      'Heavy fullness across the forehead, cheeks, and nasal bridge that worsens when leaning forward, paired with stuffy nasal airflow.',
+    affectedPartIds: ['sinuses_nasal', 'cranium', 'larynx_trachea'],
+    possibleCauses: [
+      'Viral rhinitis (common cold) or seasonal allergies',
+      'Acute or chronic sinusitis blocking sinus drainage',
+      'Dry indoor air or environmental irritants',
+    ],
+    whenToSeekCare:
+      'Consult a clinician if facial pressure lasts >10 days, worsens after initially improving, or brings high fever or swelling around the eyes.',
+    cameraTarget: [0, 1.635, 0.05],
+    cameraOffset: [0.22, 0.04, 0.48],
+  },
+  {
+    id: 'sore_throat_swallowing',
+    name: 'Sore Throat & Swallowing Discomfort',
+    category: 'respiratory',
+    severity: 'mild',
+    summary:
+      'Scratchy burning sensation in the throat with tenderness on swallowing and reactive swelling of upper neck lymph nodes.',
+    affectedPartIds: ['larynx_trachea', 'oral_tongue_salivary', 'hyoid_bone', 'lymph_nodes'],
+    possibleCauses: [
+      'Viral pharyngitis or tonsillitis',
+      'Bacterial strep throat',
+      'Dry mouth, voice overuse, or silent acid reflux',
+    ],
+    whenToSeekCare:
+      'Seek urgent care for drooling, muffled "hot-potato" voice, difficulty breathing, or inability to swallow liquids.',
+    cameraTarget: [0, 1.52, 0.03],
+    cameraOffset: [0.26, 0.02, 0.54],
+  },
+  {
+    id: 'pleuritic_chest_pain',
+    name: 'Sharp Chest Pain on Deep Breath',
+    category: 'respiratory',
+    severity: 'urgent',
+    summary:
+      'Stabbing chest pain that spikes during deep inhalation or coughing, related to lung lining inflammation, pulmonary vessels, or rib-wall strain.',
+    affectedPartIds: ['pulmonary_vessels', 'right_lung', 'left_lung', 'ribcage'],
+    possibleCauses: [
+      'Pleurisy (pleural lining inflammation) from infection',
+      'Pulmonary embolism (clot in pulmonary vessels)',
+      'Intercostal muscle or rib-cartilage strain',
+    ],
+    whenToSeekCare:
+      'Seek emergency care immediately if paired with sudden shortness of breath, fast heart rate, calf swelling, dizziness, or coughing blood.',
+    cameraTarget: [0, 1.31, 0.02],
+    cameraOffset: [0.28, 0.05, 0.72],
+  },
 
   // =========================================================================
   // ABDOMINAL & DIGESTIVE
@@ -280,6 +388,24 @@ export const SYMPTOMS: Symptom[] = [
       'Consult a doctor for persistent unexplained bloating, bloody stools, fever, or unintended weight loss.',
     cameraTarget: [0, 0.99, 0.05],
     cameraOffset: [0.26, 0.04, 0.72],
+  },
+  {
+    id: 'dry_mouth_salivary',
+    name: 'Dry Mouth & Jaw-Side Gland Swelling',
+    category: 'abdominal-digestive',
+    severity: 'mild',
+    summary:
+      'Persistent oral dryness, altered taste, or tender swelling in front of the ear or beneath the jawline triggered while eating.',
+    affectedPartIds: ['oral_tongue_salivary', 'teeth', 'esophagus'],
+    possibleCauses: [
+      'Dehydration or mouth breathing during sleep',
+      'Medication side effects reducing salivary flow',
+      'Salivary duct stone or viral parotitis',
+    ],
+    whenToSeekCare:
+      'See a clinician if gland swelling becomes hot, red, painful with fever, or persists longer than a week.',
+    cameraTarget: [0.02, 1.59, 0.03],
+    cameraOffset: [0.28, 0.02, 0.50],
   },
 
   // =========================================================================
@@ -413,6 +539,150 @@ export const SYMPTOMS: Symptom[] = [
       'Always rule out cardiac or pulmonary causes urgently if pain is accompanied by breathlessness, dizziness, or sweating.',
     cameraTarget: [0, 1.27, 0.04],
     cameraOffset: [0.32, 0.06, 0.80],
+  },
+  {
+    id: 'rotator_cuff_frozen_shoulder',
+    name: 'Rotator Cuff & Deep Shoulder Stiffness',
+    category: 'musculoskeletal',
+    severity: 'moderate',
+    summary:
+      'Deep aching inside the shoulder joint with catching pain when reaching behind the back, lifting sideways, or lying on that shoulder at night.',
+    affectedPartIds: ['shoulder_joint', 'deltoids', 'scapula', 'humerus'],
+    possibleCauses: [
+      'Rotator cuff tendon irritation or partial tear',
+      'Adhesive capsulitis (frozen shoulder)',
+      'Labral wear from overhead sports or repetitive lifting',
+    ],
+    whenToSeekCare:
+      'Seek evaluation if pain wakes you nightly, shoulder strength drops suddenly after an injury, or range of motion progressively shrinks.',
+    cameraTarget: [0.20, 1.39, 0],
+    cameraOffset: [0.50, 0.08, 0.66],
+  },
+  {
+    id: 'upper_mid_back_fatigue',
+    name: 'Mid-Back & Postural Spine Ache',
+    category: 'musculoskeletal',
+    severity: 'mild',
+    summary:
+      'Burning or tight muscular fatigue along the thoracic spine and paraspinal columns after long hours sitting or standing.',
+    affectedPartIds: ['erector_spinae', 'thoracic_spine', 'trapezius', 'scapula'],
+    possibleCauses: [
+      'Slouched desk posture overloading deep back extensors',
+      'Thoracic facet joint stiffness and tight chest muscles',
+      'Unaccustomed carrying or lifting load',
+    ],
+    whenToSeekCare:
+      'Consult a clinician if mid-back pain radiates around the chest, wakes you at night, or comes with numbness or unexplained weight loss.',
+    cameraTarget: [0, 1.24, -0.06],
+    cameraOffset: [-0.30, 0.08, -0.84],
+  },
+  {
+    id: 'hip_groin_stiffness',
+    name: 'Hip & Front-Groin Stiffness',
+    category: 'musculoskeletal',
+    severity: 'moderate',
+    summary:
+      'Deep front-hip pinching or tight groin ache when rising from a chair, climbing stairs, or pulling the knee toward the chest.',
+    affectedPartIds: ['hip_joint', 'hip_flexors', 'pelvis', 'femur'],
+    possibleCauses: [
+      'Tight iliopsoas hip flexors from prolonged sitting',
+      'Hip labral impingement (FAI) or early osteoarthritis',
+      'Hip flexor or adductor sports strain',
+    ],
+    whenToSeekCare:
+      'Seek prompt evaluation for inability to bear weight, sudden groin swelling, or hip pain after a fall.',
+    cameraTarget: [0.08, 0.88, 0.02],
+    cameraOffset: [0.42, 0.06, 0.78],
+  },
+  {
+    id: 'acl_knee_instability',
+    name: 'Knee Giving Way & Ligament Pop',
+    category: 'musculoskeletal',
+    severity: 'moderate',
+    summary:
+      'Sensation of the knee buckling, catching, or swelling inside the joint after pivoting, jumping, or sudden deceleration.',
+    affectedPartIds: ['knee_ligaments', 'patella', 'femur', 'tibia_fibula'],
+    possibleCauses: [
+      'ACL or PCL cruciate ligament sprain/tear',
+      'Meniscal tear causing mechanical clicking or locking',
+      'Medial collateral ligament (MCL) sprain',
+    ],
+    whenToSeekCare:
+      'Seek prompt orthopedic assessment if the knee swelled rapidly within hours, locked in place, or feels unstable walking.',
+    cameraTarget: [0.09, 0.455, 0.02],
+    cameraOffset: [0.38, 0.04, 0.64],
+  },
+  {
+    id: 'shin_splints_ankle',
+    name: 'Shin Splints & Front-Leg Ache',
+    category: 'musculoskeletal',
+    severity: 'mild',
+    summary:
+      'Throbbing tenderness along the front or inner shinbone and tibialis anterior during running, brisk walking, or uphill climbs.',
+    affectedPartIds: ['tibialis_anterior', 'tibia_fibula', 'foot_bones'],
+    possibleCauses: [
+      'Medial tibial stress syndrome from sudden training volume spikes',
+      'Worn-out footwear or hard-surface impact',
+      'Tibial stress reaction or tight calf imbalance',
+    ],
+    whenToSeekCare:
+      'See a clinician if pain localizes to one pinpoint bone spot, hurts even at rest/walking, or brings visible swelling.',
+    cameraTarget: [0.10, 0.27, 0.02],
+    cameraOffset: [0.42, 0.05, 0.78],
+  },
+  {
+    id: 'wrist_hand_stiffness',
+    name: 'Wrist & Finger Joint Stiffness',
+    category: 'musculoskeletal',
+    severity: 'mild',
+    summary:
+      'Aching, morning stiffness, or reduced grip strength across the wrist carpals, hand tendons, and finger joints.',
+    affectedPartIds: ['hand_bones', 'radius_ulna', 'forearm_muscles', 'brachial_nerves'],
+    possibleCauses: [
+      'Repetitive typing, mouse, or mobile device tendon strain',
+      'Thumb/wrist tendinitis (De Quervain’s) or ganglion cyst',
+      'Osteoarthritis or inflammatory joint stiffness',
+    ],
+    whenToSeekCare:
+      'Consult a clinician if joints look visibly swollen, warm, or morning stiffness lasts longer than 30–60 minutes daily.',
+    cameraTarget: [0.27, 0.86, 0.02],
+    cameraOffset: [0.54, 0.05, 0.68],
+  },
+  {
+    id: 'plantar_heel_pain',
+    name: 'Heel & Foot Arch Pain',
+    category: 'musculoskeletal',
+    severity: 'mild',
+    summary:
+      'Sharp stabbing pain under the heel or midfoot arch, especially on the first few steps out of bed in the morning.',
+    affectedPartIds: ['foot_bones', 'calves', 'tibialis_anterior'],
+    possibleCauses: [
+      'Plantar fasciitis from tight calves and arch overload',
+      'Flat-foot or high-arch biomechanical strain',
+      'Long standing hours on unforgiving floors',
+    ],
+    whenToSeekCare:
+      'Seek evaluation if heel pain follows a fall, prevents weight-bearing, or is accompanied by foot numbness.',
+    cameraTarget: [0.09, 0.06, 0.04],
+    cameraOffset: [0.40, 0.14, 0.64],
+  },
+  {
+    id: 'facial_jaw_clenching',
+    name: 'Temple & Cheek Muscle Fatigue',
+    category: 'musculoskeletal',
+    severity: 'mild',
+    summary:
+      'Dull soreness across the cheeks and temples upon waking or after chewing tough foods, driven by overactive jaw-closing muscles.',
+    affectedPartIds: ['facial_muscles', 'mandible', 'teeth'],
+    possibleCauses: [
+      'Sleep bruxism (unconscious teeth grinding)',
+      'Daytime stress jaw clenching',
+      'TMJ muscle myofascial trigger points',
+    ],
+    whenToSeekCare:
+      'Consult a dentist or clinician if teeth show wear/cracks, headaches worsen, or jaw opening becomes restricted.',
+    cameraTarget: [0.04, 1.62, 0.03],
+    cameraOffset: [0.34, 0.03, 0.50],
   },
 
   // =========================================================================
@@ -551,6 +821,78 @@ export const SYMPTOMS: Symptom[] = [
       'Seek prompt evaluation for persistent left-upper quadrant pain (especially radiating to the left shoulder) or after abdominal trauma.',
     cameraTarget: [0.07, 1.15, 0.02],
     cameraOffset: [0.34, 0.04, 0.66],
+  },
+  {
+    id: 'swollen_lymph_nodes',
+    name: 'Swollen Lymph Nodes (Neck / Armpit / Groin)',
+    category: 'systemic',
+    severity: 'moderate',
+    summary:
+      'Palpable pea- to marble-sized tender or firm bumps beneath the jawline, underarms, or groin as immune cells actively multiply against infection.',
+    affectedPartIds: ['lymph_nodes', 'spleen', 'thymus'],
+    possibleCauses: [
+      'Normal immune response to viral or bacterial respiratory/skin infection',
+      'Dental or ear infection draining to cervical nodes',
+      'Systemic inflammatory or autoimmune activation',
+    ],
+    whenToSeekCare:
+      'See a doctor if nodes stay enlarged >2–4 weeks, feel hard/fixed/painless, or appear with night sweats or unexplained weight loss.',
+    cameraTarget: [0, 1.38, 0.02],
+    cameraOffset: [0.36, 0.06, 0.88],
+  },
+  {
+    id: 'hormonal_sleep_imbalance',
+    name: 'Sleep Rhythm & Hormonal Imbalance',
+    category: 'systemic',
+    severity: 'mild',
+    summary:
+      'Disrupted sleep-wake cycles, unexplained fatigue, fluid shifts, or endocrine fluctuations coordinated along the brain-pituitary-thyroid-adrenal axis.',
+    affectedPartIds: ['pituitary_gland', 'thyroid', 'adrenal_glands', 'cerebrum'],
+    possibleCauses: [
+      'Circadian rhythm disruption (shift work, late blue-light exposure)',
+      'Chronic psychological stress elevating cortisol',
+      'Pituitary or thyroid hormonal axis imbalance',
+    ],
+    whenToSeekCare:
+      'Consult an endocrinologist or clinician for persistent severe fatigue, vision-field changes with headaches, or irregular cycles/growth.',
+    cameraTarget: [0, 1.54, 0.01],
+    cameraOffset: [0.30, 0.05, 0.66],
+  },
+  {
+    id: 'skin_rash_sensitivity',
+    name: 'Skin Rash, Itching & Irritation',
+    category: 'systemic',
+    severity: 'mild',
+    summary:
+      'Redness, dryness, hives, or localized itchiness across the outer epidermal barrier, sometimes accompanied by nearby immune reactivity.',
+    affectedPartIds: ['skin_torso', 'skin_limbs', 'skin_head_neck', 'lymph_nodes'],
+    possibleCauses: [
+      'Contact dermatitis or environmental allergen sensitivity',
+      'Eczema (atopic dermatitis) or dry skin barrier',
+      'Viral exanthem, heat rash, or medication reaction',
+    ],
+    whenToSeekCare:
+      'Seek emergency care immediately if a rash spreads rapidly with lip/tongue swelling, wheezing, dizziness, or high fever/blistering.',
+    cameraTarget: [0, 1.15, 0.04],
+    cameraOffset: [0.40, 0.10, 1.38],
+  },
+  {
+    id: 'fever_body_aches',
+    name: 'Fever, Chills & Whole-Body Aches',
+    category: 'systemic',
+    severity: 'moderate',
+    summary:
+      'Elevated core body temperature orchestrated by the brain’s thermostat alongside systemic immune activation and deep muscular soreness.',
+    affectedPartIds: ['cerebrum', 'lymph_nodes', 'spleen', 'erector_spinae', 'quadriceps'],
+    possibleCauses: [
+      'Influenza, viral respiratory illness, or systemic infection',
+      'Cytokine-driven immune inflammation',
+      'Post-vaccination transient immune response',
+    ],
+    whenToSeekCare:
+      'Seek prompt care for fever >39.4 °C (103 °F), stiff neck, confusion, breathing difficulty, or fever lasting beyond 3 days.',
+    cameraTarget: [0, 1.15, 0.02],
+    cameraOffset: [0.36, 0.12, 1.65],
   },
 ];
 

@@ -1,11 +1,12 @@
 import { useEffect, useImperativeHandle, useRef, forwardRef, useState } from 'react';
 import { ANATOMY_PART_MAP } from '../data/anatomyParts';
-import { SYSTEM_META_MAP } from '../data/systems';
+import { getPartDisplayName } from '../i18n/localize';
+import { UI_STRINGS } from '../i18n/ui';
 import {
   HumanSceneController,
   type SceneVisualState,
 } from '../scene/HumanSceneController';
-import type { CameraViewId, ProjectedCallout, Vec3Tuple } from '../types/anatomy';
+import type { CameraViewId, Language, ProjectedCallout, Vec3Tuple } from '../types/anatomy';
 
 export interface AnatomyViewportHandle {
   focusOnPoint: (target: Vec3Tuple, offset: Vec3Tuple) => void;
@@ -13,12 +14,14 @@ export interface AnatomyViewportHandle {
 }
 
 interface AnatomyViewportProps {
+  language: Language;
   visualState: SceneVisualState;
   onSelectPart: (partId: string | null) => void;
 }
 
 export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewportProps>(
-  function AnatomyViewport({ visualState, onSelectPart }, ref) {
+  function AnatomyViewport({ language, visualState, onSelectPart }, ref) {
+    const t = UI_STRINGS[language];
     const containerRef = useRef<HTMLDivElement | null>(null);
     const controllerRef = useRef<HumanSceneController | null>(null);
     const onSelectRef = useRef(onSelectPart);
@@ -80,31 +83,31 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
     }, [visualState]);
 
     const hoveredPart = hoveredPartId ? ANATOMY_PART_MAP[hoveredPartId] : null;
-    const hoveredSystem = hoveredPart ? SYSTEM_META_MAP[hoveredPart.system] : null;
+    const calloutPart = callout ? ANATOMY_PART_MAP[callout.partId] : null;
 
     return (
-      <div className="viewport-root" aria-label="Interactive 3D human anatomy model">
+      <div className="viewport-root" aria-label={t.viewportAria}>
         <div ref={containerRef} className="viewport-canvas-host" />
 
         {webglUnavailable && (
           <div className="viewport-fallback" role="status">
-            <p className="viewport-fallback-title">3D WebGL preview unavailable</p>
-            <p className="viewport-fallback-sub">
-              Your browser environment does not expose WebGL. You can still browse all anatomy systems and symptoms in the directory.
-            </p>
+            <p className="viewport-fallback-title">{t.webglUnavailableTitle}</p>
+            <p className="viewport-fallback-sub">{t.webglUnavailableSub}</p>
           </div>
         )}
 
         {/* Minimal Hover Identification Pill */}
-        {hoveredPart && hoveredSystem && (
+        {hoveredPart && (
           <div className="hover-pill" aria-live="polite">
             <span
               className="color-dot"
               style={{ backgroundColor: hoveredPart.color }}
               aria-hidden="true"
             />
-            <span className="hover-pill-name">{hoveredPart.name}</span>
-            <span className="hover-pill-sys">{hoveredSystem.shortLabel}</span>
+            <span className="hover-pill-name">
+              {getPartDisplayName(hoveredPart, language)}
+            </span>
+            <span className="hover-pill-sys">{t.systems[hoveredPart.system].shortLabel}</span>
           </div>
         )}
 
@@ -123,7 +126,9 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
             />
             <span className="callout-stem" />
             <div className="callout-card">
-              <span className="callout-title">{callout.name}</span>
+              <span className="callout-title">
+                {calloutPart ? getPartDisplayName(calloutPart, language) : callout.name}
+              </span>
               <span className="callout-latin">{callout.latinName}</span>
             </div>
           </div>

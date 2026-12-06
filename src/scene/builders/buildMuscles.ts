@@ -355,5 +355,82 @@ export function buildMuscularSystem(
   tagAnatomyPart(calfGroup, 'calves', 'muscular');
   systemGroup.add(calfGroup);
 
+  // -------------------------------------------------------------------------
+  // 10. FACIAL / JAW MUSCLES, ERECTOR SPINAE, HIP FLEXORS & TIBIALIS ANTERIOR
+  // -------------------------------------------------------------------------
+  // Facial & Jaw Muscles (Temporalis + Masseter)
+  const facialMat = makeMuscleMat('#C65753');
+  const facialGroup = buildSymmetricPair((sign) => {
+    const g = new THREE.Group();
+    const tempGeo = new THREE.SphereGeometry(0.026, 12, 10);
+    tempGeo.scale(0.32, 1.15, 1.25);
+    const temp = new THREE.Mesh(tempGeo, facialMat);
+    temp.position.set(sign * 0.068, 1.662, 0.010);
+    g.add(temp);
+
+    const massGeo = new THREE.SphereGeometry(0.017, 12, 10);
+    massGeo.scale(0.45, 1.38, 0.92);
+    const mass = new THREE.Mesh(massGeo, facialMat);
+    mass.position.set(sign * (0.052 * props.jawScale), 1.598, 0.036);
+    mass.rotation.z = sign * 0.14;
+    g.add(mass);
+    return g;
+  });
+  tagAnatomyPart(facialGroup, 'facial_muscles', 'muscular');
+  systemGroup.add(facialGroup);
+
+  // Erector Spinae (twin deep paraspinal columns)
+  const erectorMat = makeMuscleMat('#AE4441');
+  const erectorGroup = buildSymmetricPair((sign) => {
+    const pts = [
+      new THREE.Vector3(sign * 0.026, 0.905, -0.062),
+      new THREE.Vector3(sign * 0.028, 1.055, -0.054),
+      new THREE.Vector3(sign * 0.030, 1.250, -0.068),
+      new THREE.Vector3(sign * 0.024, 1.420, -0.044),
+    ];
+    return new THREE.Mesh(
+      createTaperedTube(pts, (t) => (0.018 - t * 0.005) * bulk, 20, 10, true),
+      erectorMat,
+    );
+  });
+  tagAnatomyPart(erectorGroup, 'erector_spinae', 'muscular');
+  systemGroup.add(erectorGroup);
+
+  // Hip Flexors (Iliopsoas linking lumbar spine to upper inner femur)
+  const psoasMat = makeMuscleMat('#BD4E4B');
+  const hipFlexorGroup = buildSymmetricPair((sign) => {
+    const pts = [
+      new THREE.Vector3(sign * 0.028, 1.085, -0.022),
+      new THREE.Vector3(sign * 0.062, 0.945, 0.008),
+      new THREE.Vector3(sign * (tx * 0.88), 0.815, 0.018),
+    ];
+    return new THREE.Mesh(
+      createTaperedTube(pts, (t) => (0.014 + Math.sin(t * Math.PI) * 0.007) * bulk, 16, 10, true),
+      psoasMat,
+    );
+  });
+  tagAnatomyPart(hipFlexorGroup, 'hip_flexors', 'muscular');
+  systemGroup.add(hipFlexorGroup);
+
+  // Shin & Ankle Muscles (Tibialis Anterior)
+  const shinMat = makeMuscleMat('#C2504C');
+  const shinGroup = buildSymmetricPair((sign) => {
+    const g = new THREE.Group();
+    const pts = [
+      new THREE.Vector3(sign * (tx * 0.96 + 0.012), 0.415, 0.014),
+      new THREE.Vector3(sign * (tx * 0.95 + 0.014), 0.285, 0.018),
+      new THREE.Vector3(sign * (tx * 0.94 + 0.008), 0.125, 0.012),
+    ];
+    g.add(
+      new THREE.Mesh(
+        createTaperedTube(pts, (t) => 0.012 + Math.sin(t * Math.PI) * 0.009 - t * 0.005, 16, 10, true),
+        shinMat,
+      ),
+    );
+    return g;
+  });
+  tagAnatomyPart(shinGroup, 'tibialis_anterior', 'muscular');
+  systemGroup.add(shinGroup);
+
   return systemGroup;
 }

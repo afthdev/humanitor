@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { ANATOMY_PART_MAP, ANATOMY_PARTS, getPartsForGender } from '../data/anatomyParts';
 import { ALL_SYSTEM_IDS, FILTER_PRESETS, SYSTEM_META_MAP } from '../data/systems';
 import { getSymptomsForGender, getSymptomsForPart, SYMPTOMS } from '../data/symptoms';
+import { ANATOMY_ID_TRANSLATIONS } from '../i18n/anatomyId';
+import { SYMPTOM_ID_TRANSLATIONS } from '../i18n/symptomsId';
 import { buildMuscularSystem } from '../scene/builders/buildMuscles';
 import { buildAllOrganSystems } from '../scene/builders/buildOrgans';
 import { buildSkeletonSystem } from '../scene/builders/buildSkeleton';
@@ -119,5 +121,28 @@ describe('Humanitor anatomy & symptoms data integrity', () => {
     }
 
     textures.dispose();
+  });
+
+  it('provides complete Bahasa Indonesia translations for every anatomy part and symptom', () => {
+    expect(ANATOMY_PARTS.length).toBeGreaterThanOrEqual(75);
+    expect(SYMPTOMS.length).toBeGreaterThanOrEqual(46);
+
+    for (const part of ANATOMY_PARTS) {
+      const tr = ANATOMY_ID_TRANSLATIONS[part.id];
+      expect(tr, `Missing Indonesian anatomy translation for ${part.id}`).toBeDefined();
+      expect(tr.name.trim().length).toBeGreaterThan(0);
+      expect(tr.summary.trim().length).toBeGreaterThan(0);
+      expect(tr.functions.length).toBeGreaterThan(0);
+      expect(tr.facts.length).toBeGreaterThan(0);
+    }
+
+    for (const sym of SYMPTOMS) {
+      const tr = SYMPTOM_ID_TRANSLATIONS[sym.id];
+      expect(tr, `Missing Indonesian symptom translation for ${sym.id}`).toBeDefined();
+      expect(tr.name.trim().length).toBeGreaterThan(0);
+      expect(tr.summary.trim().length).toBeGreaterThan(0);
+      expect(tr.possibleCauses.length).toBeGreaterThan(0);
+      expect(tr.whenToSeekCare.trim().length).toBeGreaterThan(0);
+    }
   });
 });

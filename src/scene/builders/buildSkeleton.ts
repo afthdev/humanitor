@@ -98,19 +98,11 @@ export function buildSkeletonSystem(
   nasal.position.set(0, 1.622, 0.077);
   craniumGroup.add(nasal);
 
-  // Upper teeth arc
-  const upperTeethGeo = new THREE.TorusGeometry(0.025, 0.0055, 8, 16, Math.PI * 0.9);
-  const upperTeeth = new THREE.Mesh(upperTeethGeo, makeBoneMat('#FAF7F0'));
-  upperTeeth.rotation.x = Math.PI / 2;
-  upperTeeth.rotation.z = Math.PI * 0.05;
-  upperTeeth.position.set(0, 1.594, 0.052);
-  craniumGroup.add(upperTeeth);
-
   tagAnatomyPart(craniumGroup, 'cranium', 'skeletal');
   systemGroup.add(craniumGroup);
 
   // -------------------------------------------------------------------------
-  // 2. MANDIBLE (JAWBONE)
+  // 2. MANDIBLE (JAWBONE) & HYOID BONE
   // -------------------------------------------------------------------------
   const mandibleGroup = new THREE.Group();
   const mandibleMat = makeBoneMat('#EAE2CF');
@@ -127,17 +119,24 @@ export function buildSkeletonSystem(
   mandibleGroup.add(
     new THREE.Mesh(createTaperedTube(jawPts, 0.0085, 24, 10, true), mandibleMat),
   );
-  const lowerTeeth = new THREE.Mesh(
-    new THREE.TorusGeometry(0.023, 0.0048, 8, 14, Math.PI * 0.85),
-    makeBoneMat('#FAF7F0'),
-  );
-  lowerTeeth.rotation.x = Math.PI / 2;
-  lowerTeeth.rotation.z = Math.PI * 0.075;
-  lowerTeeth.position.set(0, 1.582, 0.052);
-  mandibleGroup.add(lowerTeeth);
 
   tagAnatomyPart(mandibleGroup, 'mandible', 'skeletal');
   systemGroup.add(mandibleGroup);
+
+  // Hyoid bone (U-shaped floating anterior neck bone supporting tongue & larynx)
+  const hyoidPts = [
+    new THREE.Vector3(-0.017, 1.530, 0.018),
+    new THREE.Vector3(-0.013, 1.528, 0.034),
+    new THREE.Vector3(0, 1.526, 0.041),
+    new THREE.Vector3(0.013, 1.528, 0.034),
+    new THREE.Vector3(0.017, 1.530, 0.018),
+  ];
+  const hyoidMesh = new THREE.Mesh(
+    createTaperedTube(hyoidPts, 0.0034, 14, 8, true),
+    makeBoneMat('#F2EBD9'),
+  );
+  tagAnatomyPart(hyoidMesh, 'hyoid_bone', 'skeletal');
+  systemGroup.add(hyoidMesh);
 
   // -------------------------------------------------------------------------
   // 3. SPINE (CERVICAL C1-C7, THORACIC T1-T12, LUMBAR L1-L5, SACRUM)
@@ -627,6 +626,118 @@ export function buildSkeletonSystem(
   });
   tagAnatomyPart(footBoneGroup, 'foot_bones', 'skeletal');
   systemGroup.add(footBoneGroup);
+
+  // -------------------------------------------------------------------------
+  // 9. MAJOR ARTICULAR JOINTS & LIGAMENTS (SHOULDER, HIP, KNEE MENISCI/ACL)
+  // -------------------------------------------------------------------------
+  const jointCapsuleMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#B9D7E8'),
+    roughness: 0.36,
+    metalness: 0.04,
+    transparent: true,
+    opacity: 0.84,
+  });
+
+  const ligamentMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#DCEBF3'),
+    roughness: 0.35,
+    metalness: 0.02,
+  });
+
+  // Shoulder & Rotator Cuff Complex
+  const shoulderJointGroup = buildSymmetricPair((sign) => {
+    const g = new THREE.Group();
+    const labrum = new THREE.Mesh(
+      new THREE.TorusGeometry(0.023, 0.0055, 10, 18),
+      jointCapsuleMat,
+    );
+    labrum.position.set(sign * (sx - 0.004), 1.388, -0.008);
+    labrum.rotation.y = Math.PI / 2;
+    g.add(labrum);
+
+    const cuffBand = new THREE.Mesh(
+      createTaperedTube(
+        [
+          new THREE.Vector3(sign * (sx - 0.032), 1.404, -0.026),
+          new THREE.Vector3(sign * sx, 1.414, -0.008),
+          new THREE.Vector3(sign * (sx + 0.018), 1.392, 0.006),
+        ],
+        0.0062,
+        12,
+        8,
+        true,
+      ),
+      ligamentMat,
+    );
+    g.add(cuffBand);
+    return g;
+  });
+  tagAnatomyPart(shoulderJointGroup, 'shoulder_joint', 'skeletal');
+  systemGroup.add(shoulderJointGroup);
+
+  // Hip Joint & Acetabular Labrum
+  const hipJointGroup = buildSymmetricPair((sign) => {
+    const g = new THREE.Group();
+    const labrum = new THREE.Mesh(
+      new THREE.TorusGeometry(0.026, 0.0065, 10, 20),
+      jointCapsuleMat,
+    );
+    labrum.position.set(sign * (tx * 0.92), 0.844, 0.002);
+    labrum.rotation.y = sign * 0.82;
+    labrum.rotation.x = 0.28;
+    g.add(labrum);
+    return g;
+  });
+  tagAnatomyPart(hipJointGroup, 'hip_joint', 'skeletal');
+  systemGroup.add(hipJointGroup);
+
+  // Knee Menisci & Cruciate Ligaments (ACL / PCL)
+  const kneeLigGroup = buildSymmetricPair((sign) => {
+    const g = new THREE.Group();
+    const kx = sign * (tx * 0.95);
+    // Medial & lateral C-shaped menisci discs
+    for (const side of [-1, 1] as const) {
+      const meniscus = new THREE.Mesh(
+        new THREE.TorusGeometry(0.0115, 0.0038, 8, 16, Math.PI * 1.45),
+        jointCapsuleMat,
+      );
+      meniscus.rotation.x = Math.PI / 2;
+      meniscus.rotation.z = side > 0 ? 0.4 : Math.PI + 0.4;
+      meniscus.position.set(kx + side * 0.012, 0.453, 0.004);
+      g.add(meniscus);
+    }
+    // ACL & PCL criss-crossing bands
+    const acl = new THREE.Mesh(
+      createTaperedTube(
+        [
+          new THREE.Vector3(kx - sign * 0.005, 0.440, 0.012),
+          new THREE.Vector3(kx + sign * 0.006, 0.466, -0.004),
+        ],
+        0.0034,
+        8,
+        6,
+        true,
+      ),
+      ligamentMat,
+    );
+    const pcl = new THREE.Mesh(
+      createTaperedTube(
+        [
+          new THREE.Vector3(kx + sign * 0.005, 0.440, -0.008),
+          new THREE.Vector3(kx - sign * 0.006, 0.466, 0.008),
+        ],
+        0.0034,
+        8,
+        6,
+        true,
+      ),
+      ligamentMat,
+    );
+    g.add(acl, pcl);
+    return g;
+  });
+  tagAnatomyPart(kneeLigGroup, 'knee_ligaments', 'skeletal');
+  systemGroup.add(kneeLigGroup);
 
   return systemGroup;
 }

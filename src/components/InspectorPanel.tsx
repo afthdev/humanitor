@@ -10,13 +10,22 @@ import {
   Stethoscope,
 } from 'lucide-react';
 import { ANATOMY_PART_MAP } from '../data/anatomyParts';
-import { ANATOMY_SYSTEMS, SYMPTOM_CATEGORIES, SYSTEM_META_MAP } from '../data/systems';
+import { ANATOMY_SYSTEMS, SYMPTOM_CATEGORIES } from '../data/systems';
 import { getSymptomsForPart } from '../data/symptoms';
-import type { AnatomyPart, Gender, Symptom, SystemId } from '../types/anatomy';
+import {
+  getPartDisplayName,
+  localizePart,
+  localizeSymptom,
+  matchesPartQuery,
+  matchesSymptomQuery,
+} from '../i18n/localize';
+import { UI_STRINGS } from '../i18n/ui';
+import type { AnatomyPart, Gender, Language, Symptom, SystemId } from '../types/anatomy';
 
 export type InspectorTab = 'anatomy' | 'symptoms';
 
 interface InspectorPanelProps {
+  language: Language;
   tab: InspectorTab;
   onTabChange: (tab: InspectorTab) => void;
   gender: Gender;
@@ -36,6 +45,7 @@ interface InspectorPanelProps {
 }
 
 export function InspectorPanel({
+  language,
   tab,
   onTabChange,
   gender,
@@ -53,6 +63,7 @@ export function InspectorPanel({
   onClearSymptom,
   isOpenMobile,
 }: InspectorPanelProps) {
+  const t = UI_STRINGS[language];
   const [expandedSystems, setExpandedSystems] = useState<Record<string, boolean>>({
     skeletal: true,
     cardiovascular: true,
@@ -63,30 +74,23 @@ export function InspectorPanel({
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
   const filteredParts = useMemo(() => {
-    if (!normalizedQuery) return parts;
-    return parts.filter(
-      (p) =>
-        p.name.toLowerCase().includes(normalizedQuery) ||
-        p.latinName.toLowerCase().includes(normalizedQuery) ||
-        SYSTEM_META_MAP[p.system].name.toLowerCase().includes(normalizedQuery) ||
-        p.summary.toLowerCase().includes(normalizedQuery),
-    );
-  }, [parts, normalizedQuery]);
+    const matched = !normalizedQuery
+      ? parts
+      : parts.filter(
+          (p) =>
+            matchesPartQuery(p, normalizedQuery) ||
+            UI_STRINGS.en.systems[p.system].name.toLowerCase().includes(normalizedQuery) ||
+            UI_STRINGS.id.systems[p.system].name.toLowerCase().includes(normalizedQuery),
+        );
+    return matched.map((p) => localizePart(p, language));
+  }, [parts, normalizedQuery, language]);
 
   const filteredSymptoms = useMemo(() => {
-    if (!normalizedQuery) return symptoms;
-    return symptoms.filter((s) => {
-      if (
-        s.name.toLowerCase().includes(normalizedQuery) ||
-        s.summary.toLowerCase().includes(normalizedQuery)
-      ) {
-        return true;
-      }
-      return s.affectedPartIds.some((pid) =>
-        ANATOMY_PART_MAP[pid]?.name.toLowerCase().includes(normalizedQuery),
-      );
-    });
-  }, [symptoms, normalizedQuery]);
+    const matched = !normalizedQuery
+      ? symptoms
+      : symptoms.filter((s) => matchesSymptomQuery(s, normalizedQuery, ANATOMY_PART_MAP));
+    return matched.map((s) => localizeSymptom(s, language));
+  }, [symptoms, normalizedQuery, language]);
 
   const groupedParts = useMemo(() => {
     const map = new Map<SystemId, AnatomyPart[]>();
@@ -112,15 +116,25 @@ export function InspectorPanel({
     setExpandedSystems((prev) => ({ ...prev, [sysId]: !prev[sysId] }));
   };
 
+  const localizedSelectedPart = useMemo(
+    () => (selectedPart ? localizePart(selectedPart, language) : null),
+    [selectedPart, language],
+  );
+
+  const localizedSelectedSymptom = useMemo(
+    () => (selectedSymptom ? localizeSymptom(selectedSymptom, language) : null),
+    [selectedSymptom, language],
+  );
+
   const relatedSymptomsForPart = useMemo(() => {
     if (!selectedPart) return [];
-    return getSymptomsForPart(selectedPart.id, gender);
-  }, [selectedPart, gender]);
+    return getSymptomsForPart(selectedPart.id, gender).map((s) => localizeSymptom(s, language));
+  }, [selectedPart, gender, language]);
 
   return (
     <aside
       className={`inspector ${isOpenMobile ? 'is-open-mobile' : ''}`}
-      aria-label="Anatomy and symptoms directory"
+      aria-label={t.inspectorAria}
     >
       {/* Clean Tab Header */}
       <div className="inspector-tabs" role="tablist">
@@ -131,7 +145,7 @@ export function InspectorPanel({
           className={`inspector-tab ${tab === 'anatomy' ? 'is-active' : ''}`}
           onClick={() => onTabChange('anatomy')}
         >
-          <span>Anatomy</span>
+          <span>{t.tabAnatomy}</span>
           <span className="tab-count">{filteredParts.length}</span>
         </button>
         <button
@@ -141,7 +155,7 @@ export function InspectorPanel({
           className={`inspector-tab ${tab === 'symptoms' ? 'is-active' : ''}`}
           onClick={() => onTabChange('symptoms')}
         >
-          <span>Symptoms</span>
+          <span>{t.tabSymptoms}</span>
           <span className="tab-count">{filteredSymptoms.length}</span>
         </button>
       </div>
@@ -150,60 +164,66 @@ export function InspectorPanel({
         {/* =============================================================== */}
         {/* ANATOMY TAB                                                     */}
         {/* =============================================================== */}
-        {tab === 'anatomy' && selectedPart && !normalizedQuery ? (
+        {tab === 'anatomy' && localizedSelectedPart && !normalizedQuery ? (
           <div className="detail-view">
             <button type="button" className="back-link" onClick={onClearPart}>
               <ArrowLeft size={14} />
-              <span>All anatomy systems</span>
+              <span>{t.allAnatomySystems}</span>
             </button>
 
             <div className="detail-header">
               <div className="detail-system-pill">
                 <span
                   className="color-dot"
-                  style={{ backgroundColor: selectedPart.color }}
+                  style={{ backgroundColor: localizedSelectedPart.color }}
                   aria-hidden="true"
                 />
-                <span>{SYSTEM_META_MAP[selectedPart.system].name}</span>
+                <span>{t.systems[localizedSelectedPart.system].name}</span>
               </div>
-              <h2 className="detail-title">{selectedPart.name}</h2>
-              <p className="detail-latin">{selectedPart.latinName}</p>
+              <h2 className="detail-title">{localizedSelectedPart.name}</h2>
+              <p className="detail-latin">{localizedSelectedPart.latinName}</p>
             </div>
 
             <div className="detail-actions">
               <button
                 type="button"
                 className="action-btn"
-                onClick={() => onFocusPart(selectedPart)}
+                onClick={() => onFocusPart(localizedSelectedPart)}
               >
                 <Crosshair size={14} />
-                <span>Focus 3D</span>
+                <span>{t.focus3D}</span>
               </button>
               <button
                 type="button"
-                className={`action-btn ${isolatedPartId === selectedPart.id ? 'is-active' : ''}`}
-                onClick={() => onToggleIsolate(selectedPart.id)}
+                className={`action-btn ${isolatedPartId === localizedSelectedPart.id ? 'is-active' : ''}`}
+                onClick={() => onToggleIsolate(localizedSelectedPart.id)}
               >
-                {isolatedPartId === selectedPart.id ? <Eye size={14} /> : <EyeOff size={14} />}
-                <span>{isolatedPartId === selectedPart.id ? 'Show All' : 'Isolate'}</span>
+                {isolatedPartId === localizedSelectedPart.id ? (
+                  <Eye size={14} />
+                ) : (
+                  <EyeOff size={14} />
+                )}
+                <span>
+                  {isolatedPartId === localizedSelectedPart.id ? t.showAll : t.isolate}
+                </span>
               </button>
             </div>
 
-            <p className="detail-summary">{selectedPart.summary}</p>
+            <p className="detail-summary">{localizedSelectedPart.summary}</p>
 
             <section className="detail-section">
-              <h3 className="detail-section-title">Key Functions</h3>
+              <h3 className="detail-section-title">{t.keyFunctions}</h3>
               <ul className="detail-list">
-                {selectedPart.functions.map((fn) => (
+                {localizedSelectedPart.functions.map((fn) => (
                   <li key={fn}>{fn}</li>
                 ))}
               </ul>
             </section>
 
             <section className="detail-section">
-              <h3 className="detail-section-title">Anatomical Facts</h3>
+              <h3 className="detail-section-title">{t.anatomicalFacts}</h3>
               <dl className="facts-grid">
-                {selectedPart.facts.map((f) => (
+                {localizedSelectedPart.facts.map((f) => (
                   <div key={f.label} className="fact-item">
                     <dt>{f.label}</dt>
                     <dd>{f.value}</dd>
@@ -214,7 +234,7 @@ export function InspectorPanel({
 
             {relatedSymptomsForPart.length > 0 && (
               <section className="detail-section">
-                <h3 className="detail-section-title">Related Symptoms</h3>
+                <h3 className="detail-section-title">{t.relatedSymptoms}</h3>
                 <div className="chip-list">
                   {relatedSymptomsForPart.map((sym) => (
                     <button
@@ -234,9 +254,7 @@ export function InspectorPanel({
         ) : tab === 'anatomy' ? (
           <div className="directory-list">
             {groupedParts.length === 0 ? (
-              <div className="empty-state">
-                No anatomical structures match “{searchQuery}”.
-              </div>
+              <div className="empty-state">{t.noAnatomyMatch(searchQuery)}</div>
             ) : (
               groupedParts.map(({ system, items }) => {
                 const isOpen = normalizedQuery.length > 0 || Boolean(expandedSystems[system.id]);
@@ -254,7 +272,7 @@ export function InspectorPanel({
                           style={{ backgroundColor: system.color }}
                           aria-hidden="true"
                         />
-                        <span className="accordion-title">{system.name}</span>
+                        <span className="accordion-title">{t.systems[system.id].name}</span>
                       </span>
                       <span className="accordion-right">
                         <span className="accordion-count">{items.length}</span>
@@ -298,33 +316,27 @@ export function InspectorPanel({
         {/* =============================================================== */}
         {/* SYMPTOMS TAB                                                    */}
         {/* =============================================================== */}
-        {tab === 'symptoms' && selectedSymptom && !normalizedQuery ? (
+        {tab === 'symptoms' && localizedSelectedSymptom && !normalizedQuery ? (
           <div className="detail-view">
             <button type="button" className="back-link" onClick={onClearSymptom}>
               <ArrowLeft size={14} />
-              <span>All symptoms</span>
+              <span>{t.allSymptoms}</span>
             </button>
 
             <div className="detail-header">
-              <div className={`severity-pill sev-pill-${selectedSymptom.severity}`}>
+              <div className={`severity-pill sev-pill-${localizedSelectedSymptom.severity}`}>
                 <Stethoscope size={12} />
-                <span>
-                  {selectedSymptom.severity === 'urgent'
-                    ? 'Urgent Awareness'
-                    : selectedSymptom.severity === 'moderate'
-                      ? 'Moderate Evaluation'
-                      : 'Common / Mild'}
-                </span>
+                <span>{t.severityLabel[localizedSelectedSymptom.severity]}</span>
               </div>
-              <h2 className="detail-title">{selectedSymptom.name}</h2>
+              <h2 className="detail-title">{localizedSelectedSymptom.name}</h2>
             </div>
 
-            <p className="detail-summary">{selectedSymptom.summary}</p>
+            <p className="detail-summary">{localizedSelectedSymptom.summary}</p>
 
             <section className="detail-section">
-              <h3 className="detail-section-title">Highlighted on 3D Model</h3>
+              <h3 className="detail-section-title">{t.highlightedOnModel}</h3>
               <div className="chip-list">
-                {selectedSymptom.affectedPartIds.map((pid) => {
+                {localizedSelectedSymptom.affectedPartIds.map((pid) => {
                   const p = ANATOMY_PART_MAP[pid];
                   if (!p) return null;
                   return (
@@ -339,7 +351,7 @@ export function InspectorPanel({
                         style={{ backgroundColor: p.color }}
                         aria-hidden="true"
                       />
-                      <span>{p.name}</span>
+                      <span>{getPartDisplayName(p, language)}</span>
                     </button>
                   );
                 })}
@@ -347,9 +359,9 @@ export function InspectorPanel({
             </section>
 
             <section className="detail-section">
-              <h3 className="detail-section-title">Common Possible Causes</h3>
+              <h3 className="detail-section-title">{t.commonCauses}</h3>
               <ul className="detail-list">
-                {selectedSymptom.possibleCauses.map((cause) => (
+                {localizedSelectedSymptom.possibleCauses.map((cause) => (
                   <li key={cause}>{cause}</li>
                 ))}
               </ul>
@@ -358,21 +370,17 @@ export function InspectorPanel({
             <div className="care-callout" role="note">
               <AlertCircle size={15} className="care-icon" />
               <div>
-                <p className="care-heading">When to seek care</p>
-                <p className="care-body">{selectedSymptom.whenToSeekCare}</p>
+                <p className="care-heading">{t.whenToSeekCare}</p>
+                <p className="care-body">{localizedSelectedSymptom.whenToSeekCare}</p>
               </div>
             </div>
 
-            <p className="disclaimer-note">
-              Educational anatomy reference only — not a substitute for professional medical diagnosis.
-            </p>
+            <p className="disclaimer-note">{t.disclaimerDetail}</p>
           </div>
         ) : tab === 'symptoms' ? (
           <div className="directory-list">
             {groupedSymptoms.length === 0 ? (
-              <div className="empty-state">
-                No symptoms match “{searchQuery}”.
-              </div>
+              <div className="empty-state">{t.noSymptomMatch(searchQuery)}</div>
             ) : (
               groupedSymptoms.map(({ category, items }) => (
                 <div key={category.id} className="symptom-group">
@@ -382,7 +390,7 @@ export function InspectorPanel({
                       style={{ backgroundColor: category.color }}
                       aria-hidden="true"
                     />
-                    <span>{category.label}</span>
+                    <span>{t.symptomCategories[category.id]}</span>
                   </div>
                   <ul className="part-list">
                     {items.map((sym) => {
@@ -401,7 +409,7 @@ export function InspectorPanel({
                             <span className="part-row-text">
                               <span className="part-row-name">{sym.name}</span>
                               <span className="part-row-latin">
-                                {sym.affectedPartIds.length} linked structures
+                                {t.linkedStructures(sym.affectedPartIds.length)}
                               </span>
                             </span>
                           </button>
@@ -412,9 +420,7 @@ export function InspectorPanel({
                 </div>
               ))
             )}
-            <p className="disclaimer-note directory-disclaimer">
-              Select any symptom to highlight its linked anatomical structures directly on the 3D model.
-            </p>
+            <p className="disclaimer-note directory-disclaimer">{t.disclaimerDirectory}</p>
           </div>
         ) : null}
       </div>

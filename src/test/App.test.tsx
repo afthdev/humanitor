@@ -91,4 +91,23 @@ describe('Humanitor App interactions', () => {
     expect(viewport.getAttribute('data-highlighted')).toContain('lumbar_spine');
     expect(screen.getByText(/structures highlighted/i)).toBeInTheDocument();
   });
+
+  it('switches to Bahasa Indonesia and supports bilingual anatomy search', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('radio', { name: 'ID' }));
+
+    expect(screen.getByRole('radio', { name: 'Pria' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Wanita' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Kerangka' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Gejala/i })).toBeInTheDocument();
+
+    // Click 3D Heart -> shows Indonesian title "Jantung"
+    fireEvent.click(screen.getByRole('button', { name: 'Click 3D Heart' }));
+    expect(screen.getByRole('heading', { name: 'Jantung' })).toBeInTheDocument();
+
+    // Bilingual search works using Indonesian query for newly added anatomy
+    const search = screen.getByPlaceholderText(/cari organ/i);
+    fireEvent.change(search, { target: { value: 'Kelenjar Getah Bening' } });
+    expect(screen.getByRole('button', { name: /Kelenjar Getah Bening/i })).toBeInTheDocument();
+  });
 });
