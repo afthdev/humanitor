@@ -24,39 +24,39 @@ export function getGenderProportions(gender: Gender): GenderProportions {
   if (gender === 'female') {
     return {
       gender: 'female',
-      shoulderHalfW: 0.178,
+      shoulderHalfW: 0.180,
       chestW: 0.146,
       chestD: 0.098,
-      waistW: 0.114,
-      waistD: 0.088,
+      waistW: 0.112,
+      waistD: 0.086,
       hipW: 0.174,
-      hipD: 0.114,
-      pelvisFlare: 0.148,
+      hipD: 0.112,
+      pelvisFlare: 0.146,
       thighSpacing: 0.096,
       thighRadius: 0.068,
-      armRadius: 0.039,
+      armRadius: 0.038,
       muscleBulk: 0.86,
-      jawScale: 0.92,
-      neckRadius: 0.047,
+      jawScale: 0.90,
+      neckRadius: 0.046,
       bustProjection: 1.0,
     };
   }
   return {
     gender: 'male',
-    shoulderHalfW: 0.214,
-    chestW: 0.170,
+    shoulderHalfW: 0.218,
+    chestW: 0.172,
     chestD: 0.114,
-    waistW: 0.140,
-    waistD: 0.100,
+    waistW: 0.136,
+    waistD: 0.098,
     hipW: 0.156,
-    hipD: 0.106,
+    hipD: 0.104,
     pelvisFlare: 0.132,
     thighSpacing: 0.094,
     thighRadius: 0.072,
     armRadius: 0.046,
-    muscleBulk: 1.06,
-    jawScale: 1.05,
-    neckRadius: 0.056,
+    muscleBulk: 1.08,
+    jawScale: 1.04,
+    neckRadius: 0.055,
     bustProjection: 0.0,
   };
 }
@@ -68,7 +68,7 @@ export interface LoftSlice {
   ox?: number;
   oz?: number;
   /** Optional shaping function modifying radial distance by angle (0 = +X, PI/2 = +Z, -PI/2 = -Z) */
-  shape?: (angle: number) => { sx: number; sz: number; dz?: number };
+  shape?: (angle: number) => { sx: number; sz: number; dz?: number; dx?: number };
 }
 
 /**
@@ -77,14 +77,13 @@ export interface LoftSlice {
  */
 export function createEllipticalLoft(
   slices: LoftSlice[],
-  radialSegments = 28,
+  radialSegments = 32,
   subdivisionsPerSpan = 3,
 ): THREE.BufferGeometry {
   if (slices.length < 2) {
     return new THREE.SphereGeometry(0.05, 16, 12);
   }
 
-  // Smoothly sample slice attributes using Catmull-Rom curves
   const yPts = slices.map((s, i) => new THREE.Vector2(i, s.y));
   const rxPts = slices.map((s, i) => new THREE.Vector2(i, s.rx));
   const rzPts = slices.map((s, i) => new THREE.Vector2(i, s.rz));
@@ -144,6 +143,7 @@ export function createEllipticalLoft(
     const v = r / (ringCount - 1);
     const baseIdx = Math.min(Math.floor(s.tIndex), slices.length - 2);
     const frac = s.tIndex - baseIdx;
+    const smoothFrac = frac * frac * (3 - 2 * frac);
     const shapeA = slices[baseIdx].shape;
     const shapeB = slices[baseIdx + 1]?.shape;
 
@@ -152,17 +152,19 @@ export function createEllipticalLoft(
       const angle = u * Math.PI * 2;
       let sx = 1;
       let sz = 1;
+      let dx = 0;
       let dz = 0;
 
       if (shapeA || shapeB) {
-        const a = shapeA ? shapeA(angle) : { sx: 1, sz: 1, dz: 0 };
-        const b = shapeB ? shapeB(angle) : { sx: 1, sz: 1, dz: 0 };
-        sx = a.sx * (1 - frac) + b.sx * frac;
-        sz = a.sz * (1 - frac) + b.sz * frac;
-        dz = (a.dz ?? 0) * (1 - frac) + (b.dz ?? 0) * frac;
+        const a = shapeA ? shapeA(angle) : { sx: 1, sz: 1, dx: 0, dz: 0 };
+        const b = shapeB ? shapeB(angle) : { sx: 1, sz: 1, dx: 0, dz: 0 };
+        sx = a.sx * (1 - smoothFrac) + b.sx * smoothFrac;
+        sz = a.sz * (1 - smoothFrac) + b.sz * smoothFrac;
+        dx = (a.dx ?? 0) * (1 - smoothFrac) + (b.dx ?? 0) * smoothFrac;
+        dz = (a.dz ?? 0) * (1 - smoothFrac) + (b.dz ?? 0) * smoothFrac;
       }
 
-      const x = s.ox + Math.cos(angle) * s.rx * sx;
+      const x = s.ox + Math.cos(angle) * s.rx * sx + dx;
       const z = s.oz + Math.sin(angle) * s.rz * sz + dz;
       positions.push(x, s.y, z);
       uvs.push(u, v);
@@ -190,6 +192,7 @@ export function createEllipticalLoft(
 
 /**
  * Generates a tapered organic tube along a CatmullRomCurve3 with variable radius function.
+ * UV.x runs 0 -> 1 along the length (origin -> insertion) so tendon-tipped muscle textures map naturally.
  */
 export function createTaperedTube(
   points: THREE.Vector3[],
@@ -198,6 +201,23 @@ export function createTaperedTube(
   radialSegments = 12,
   capEnds = true,
 ): THREE.BufferGeometry {
+  return createEllipticalTube(points, radiusFn, radiusFn, tubularSegments, radialSegments, capEnds);
+}
+
+/**
+ * Generates a tapered organic tube with independent elliptical cross-section radii
+ * along the Frenet normal (radiusN) and binormal (radiusB) axes.
+ * Ideal for anatomically flattened ribbon-shaped ribs, muscle straps, and aponeuroses.
+ */
+export function createEllipticalTube(
+  points: THREE.Vector3[],
+  radiusNFn: number | ((t: number) => number),
+  radiusBFn: number | ((t: number) => number),
+  tubularSegments = 28,
+  radialSegments = 12,
+  capEnds = true,
+  upRef?: THREE.Vector3,
+): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3(points);
   const frames = curve.computeFrenetFrames(tubularSegments, false);
   const positions: number[] = [];
@@ -205,12 +225,30 @@ export function createTaperedTube(
   const indices: number[] = [];
   const stride = radialSegments + 1;
 
+  const tangent = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  const binormal = new THREE.Vector3();
+
   for (let i = 0; i <= tubularSegments; i += 1) {
     const t = i / tubularSegments;
     const p = curve.getPointAt(t);
-    const N = frames.normals[i];
-    const B = frames.binormals[i];
-    const r = typeof radiusFn === 'function' ? Math.max(0.0006, radiusFn(t)) : radiusFn;
+
+    if (upRef) {
+      curve.getTangentAt(t, tangent).normalize();
+      binormal.crossVectors(tangent, upRef);
+      if (binormal.lengthSq() < 1e-6) {
+        binormal.copy(frames.binormals[i]);
+      } else {
+        binormal.normalize();
+      }
+      normal.crossVectors(binormal, tangent).normalize();
+    } else {
+      normal.copy(frames.normals[i]);
+      binormal.copy(frames.binormals[i]);
+    }
+
+    const rN = typeof radiusNFn === 'function' ? Math.max(0.0005, radiusNFn(t)) : radiusNFn;
+    const rB = typeof radiusBFn === 'function' ? Math.max(0.0005, radiusBFn(t)) : radiusBFn;
 
     for (let j = 0; j <= radialSegments; j += 1) {
       const v = j / radialSegments;
@@ -218,9 +256,9 @@ export function createTaperedTube(
       const sin = Math.sin(theta);
       const cos = -Math.cos(theta);
 
-      const vx = p.x + r * (cos * N.x + sin * B.x);
-      const vy = p.y + r * (cos * N.y + sin * B.y);
-      const vz = p.z + r * (cos * N.z + sin * B.z);
+      const vx = p.x + cos * rN * normal.x + sin * rB * binormal.x;
+      const vy = p.y + cos * rN * normal.y + sin * rB * binormal.y;
+      const vz = p.z + cos * rN * normal.z + sin * rB * binormal.z;
       positions.push(vx, vy, vz);
       uvs.push(t, v);
     }
@@ -260,6 +298,29 @@ export function createTaperedTube(
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/**
+ * Applies smooth organic 3D surface sculpting to an existing geometry in place
+ * and recomputes vertex normals. Ideal for cerebral gyri, lung fissures, and organ contours.
+ */
+export function sculptGeometry(
+  geometry: THREE.BufferGeometry,
+  displace: (x: number, y: number, z: number, out: THREE.Vector3) => void,
+): THREE.BufferGeometry {
+  const pos = geometry.attributes.position as THREE.BufferAttribute;
+  const out = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i += 1) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    out.set(x, y, z);
+    displace(x, y, z, out);
+    pos.setXYZ(i, out.x, out.y, out.z);
+  }
+  pos.needsUpdate = true;
   geometry.computeVertexNormals();
   return geometry;
 }

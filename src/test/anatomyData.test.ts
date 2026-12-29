@@ -15,9 +15,15 @@ import type { ProceduralTextureSet } from '../scene/textures';
 function makeDummyTextures(): ProceduralTextureSet {
   const dummy = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
   return {
+    boneAlbedo: dummy as unknown as THREE.CanvasTexture,
     boneBump: dummy as unknown as THREE.CanvasTexture,
+    muscleAlbedo: dummy as unknown as THREE.CanvasTexture,
+    muscleTendonAlbedo: dummy as unknown as THREE.CanvasTexture,
     muscleBump: dummy as unknown as THREE.CanvasTexture,
+    muscleRoughness: dummy as unknown as THREE.CanvasTexture,
+    brainAlbedo: dummy as unknown as THREE.CanvasTexture,
     brainBump: dummy as unknown as THREE.CanvasTexture,
+    lungAlbedo: dummy as unknown as THREE.CanvasTexture,
     organBump: dummy as unknown as THREE.CanvasTexture,
     skinAlbedo: dummy as unknown as THREE.CanvasTexture,
     skinBump: dummy as unknown as THREE.CanvasTexture,

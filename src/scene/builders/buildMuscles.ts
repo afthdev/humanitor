@@ -1,12 +1,18 @@
 import * as THREE from 'three';
 import {
   buildSymmetricPair,
+  createEllipticalTube,
   createTaperedTube,
   tagAnatomyPart,
   type GenderProportions,
 } from '../geometryUtils';
 import type { ProceduralTextureSet } from '../textures';
 
+/**
+ * Builds an anatomical ecorché muscular system modeled after Reference Images 1 & 2:
+ * multi-head striated skeletal muscle bundles with feathered pearl-ivory tendons,
+ * aponeuroses, patellar/Achilles/wrist retinacula, and detailed facial musculature.
+ */
 export function buildMuscularSystem(
   props: GenderProportions,
   textures: ProceduralTextureSet,
@@ -19,159 +25,386 @@ export function buildMuscularSystem(
   const sx = props.shoulderHalfW;
   const tx = props.thighSpacing;
 
-  const makeMuscleMat = (hex = '#BF4C48') =>
-    new THREE.MeshStandardMaterial({
-      color: new THREE.Color(hex),
-      roughness: 0.56,
-      metalness: 0.04,
+  const makeStriatedMat = (tintHex = '#FFFFFF', withTendonTips = true) =>
+    new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color(tintHex),
+      map: withTendonTips ? textures.muscleTendonAlbedo : textures.muscleAlbedo,
       bumpMap: textures.muscleBump,
-      bumpScale: 0.0055,
+      bumpScale: 0.0068,
+      roughnessMap: textures.muscleRoughness,
+      roughness: 0.48,
+      metalness: 0.03,
+      clearcoat: 0.16,
+      clearcoatRoughness: 0.42,
+      sheen: 0.25,
+      sheenColor: new THREE.Color('#F2B5A6'),
       transparent: initialOpacity < 0.99,
       opacity: initialOpacity,
       depthWrite: initialOpacity >= 0.85,
     });
 
-  const tendonMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#E6DAC9'),
-    roughness: 0.45,
-    metalness: 0.02,
+  const tendonMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#EAE1D3'),
+    roughness: 0.34,
+    metalness: 0.04,
+    clearcoat: 0.26,
+    clearcoatRoughness: 0.32,
+    sheen: 0.32,
+    sheenColor: new THREE.Color('#FFFBF5'),
     transparent: initialOpacity < 0.99,
     opacity: initialOpacity,
     depthWrite: initialOpacity >= 0.85,
   });
 
   // -------------------------------------------------------------------------
-  // 1. STERNOCLEIDOMASTOID & NECK
+  // 1. STERNOCLEIDOMASTOID & NECK STRAP MUSCLES
   // -------------------------------------------------------------------------
-  const neckMat = makeMuscleMat('#C4524E');
+  const neckMat = makeStriatedMat('#F8DFDA', true);
   const neckGroup = buildSymmetricPair((sign) => {
-    const pts = [
-      new THREE.Vector3(sign * 0.014, 1.425, props.chestD * 0.72),
-      new THREE.Vector3(sign * 0.038, 1.500, 0.025),
-      new THREE.Vector3(sign * 0.056, 1.595, -0.018),
+    const g = new THREE.Group();
+    // Sternal head of SCM
+    const sternalPts = [
+      new THREE.Vector3(sign * 0.012, 1.422, props.chestD * 0.72),
+      new THREE.Vector3(sign * 0.034, 1.500, 0.026),
+      new THREE.Vector3(sign * 0.054, 1.602, -0.020),
     ];
-    return new THREE.Mesh(
-      createTaperedTube(pts, (t) => (0.011 + Math.sin(t * Math.PI) * 0.005) * bulk, 16, 10, true),
-      neckMat,
+    g.add(
+      new THREE.Mesh(
+        createEllipticalTube(
+          sternalPts,
+          (t) => (0.010 + Math.sin(t * Math.PI) * 0.0045) * bulk,
+          (t) => (0.007 + Math.sin(t * Math.PI) * 0.003) * bulk,
+          18,
+          10,
+          true,
+        ),
+        neckMat,
+      ),
     );
+    // Clavicular head of SCM
+    const clavPts = [
+      new THREE.Vector3(sign * 0.044, 1.428, props.chestD * 0.62),
+      new THREE.Vector3(sign * 0.048, 1.505, 0.014),
+      new THREE.Vector3(sign * 0.055, 1.600, -0.024),
+    ];
+    g.add(
+      new THREE.Mesh(
+        createEllipticalTube(
+          clavPts,
+          (t) => (0.0085 + Math.sin(t * Math.PI) * 0.004) * bulk,
+          0.006 * bulk,
+          16,
+          10,
+          true,
+        ),
+        neckMat,
+      ),
+    );
+    return g;
   });
   tagAnatomyPart(neckGroup, 'neck_muscles', 'muscular');
   systemGroup.add(neckGroup);
 
   // -------------------------------------------------------------------------
-  // 2. TRAPEZIUS
+  // 2. TRAPEZIUS (UPPER/MID/LOWER FIBERS + NUCHAL APONEUROSIS)
   // -------------------------------------------------------------------------
-  const trapMat = makeMuscleMat('#B94A46');
+  const trapMat = makeStriatedMat('#F0D4CE', true);
   const trapGroup = buildSymmetricPair((sign) => {
     const g = new THREE.Group();
-    // Upper trapezius slope from neck to acromion
     const upperPts = [
-      new THREE.Vector3(sign * 0.018, 1.565, -0.048),
+      new THREE.Vector3(sign * 0.016, 1.572, -0.048),
       new THREE.Vector3(sign * 0.058, 1.478, -0.048),
-      new THREE.Vector3(sign * (sx * 0.82), 1.426, -0.032),
+      new THREE.Vector3(sign * (sx * 0.84), 1.425, -0.030),
     ];
     g.add(
       new THREE.Mesh(
-        createTaperedTube(upperPts, (t) => (0.016 + Math.sin(t * Math.PI) * 0.011) * bulk, 16, 10, true),
+        createEllipticalTube(
+          upperPts,
+          (t) => (0.017 + Math.sin(t * Math.PI) * 0.012) * bulk,
+          (t) => (0.010 + Math.sin(t * Math.PI) * 0.006) * bulk,
+          18,
+          10,
+          true,
+        ),
         trapMat,
       ),
     );
-    // Mid-lower trapezius sheet
-    const lowerGeo = new THREE.SphereGeometry(0.068, 16, 12);
-    lowerGeo.scale(0.88 * bulk, 1.65, 0.28);
-    const lower = new THREE.Mesh(lowerGeo, trapMat);
-    lower.position.set(sign * 0.055, 1.34, -0.088);
-    lower.rotation.z = sign * 0.24;
-    g.add(lower);
+
+    const midPts = [
+      new THREE.Vector3(sign * 0.012, 1.385, -0.072),
+      new THREE.Vector3(sign * 0.088, 1.396, -0.084),
+      new THREE.Vector3(sign * (sx * 0.86), 1.414, -0.036),
+    ];
+    g.add(
+      new THREE.Mesh(
+        createEllipticalTube(midPts, 0.018 * bulk, 0.008 * bulk, 16, 10, true),
+        trapMat,
+      ),
+    );
+
+    const lowerPts = [
+      new THREE.Vector3(sign * 0.010, 1.185, -0.082),
+      new THREE.Vector3(sign * 0.056, 1.298, -0.092),
+      new THREE.Vector3(sign * 0.118, 1.388, -0.074),
+    ];
+    g.add(
+      new THREE.Mesh(
+        createEllipticalTube(
+          lowerPts,
+          (t) => (0.016 + Math.sin(t * Math.PI) * 0.014) * bulk,
+          0.008 * bulk,
+          16,
+          10,
+          true,
+        ),
+        trapMat,
+      ),
+    );
     return g;
   });
   tagAnatomyPart(trapGroup, 'trapezius', 'muscular');
   systemGroup.add(trapGroup);
 
   // -------------------------------------------------------------------------
-  // 3. DELTOIDS
+  // 3. DELTOIDS (ANTERIOR, LATERAL & POSTERIOR MULTIPENNATE HEADS)
   // -------------------------------------------------------------------------
-  const deltMat = makeMuscleMat('#C7544F');
+  const deltMat = makeStriatedMat('#FFE4DF', true);
   const deltoidGroup = buildSymmetricPair((sign) => {
     const g = new THREE.Group();
-    const capGeo = new THREE.SphereGeometry(0.046 * bulk, 18, 14);
-    capGeo.scale(0.88, 1.36, 1.04);
-    const cap = new THREE.Mesh(capGeo, deltMat);
-    cap.position.set(sign * (sx + 0.008), 1.375, -0.006);
-    cap.rotation.z = sign * -0.14;
-    g.add(cap);
+    const heads = [
+      // Anterior deltoid
+      [
+        new THREE.Vector3(sign * (sx * 0.72), 1.422, 0.030),
+        new THREE.Vector3(sign * (sx + 0.016), 1.368, 0.024),
+        new THREE.Vector3(sign * (sx + 0.030), 1.292, 0.004),
+      ],
+      // Lateral acromial deltoid
+      [
+        new THREE.Vector3(sign * (sx * 0.94), 1.422, -0.008),
+        new THREE.Vector3(sign * (sx + 0.030), 1.362, -0.008),
+        new THREE.Vector3(sign * (sx + 0.032), 1.286, -0.006),
+      ],
+      // Posterior deltoid
+      [
+        new THREE.Vector3(sign * (sx * 0.78), 1.410, -0.046),
+        new THREE.Vector3(sign * (sx + 0.018), 1.360, -0.042),
+        new THREE.Vector3(sign * (sx + 0.030), 1.290, -0.016),
+      ],
+    ];
+    for (const pts of heads) {
+      g.add(
+        new THREE.Mesh(
+          createEllipticalTube(
+            pts,
+            (t) => (0.015 + Math.sin(t * Math.PI) * 0.014) * bulk,
+            (t) => (0.012 + Math.sin(t * Math.PI) * 0.010) * bulk,
+            16,
+            10,
+            true,
+          ),
+          deltMat,
+        ),
+      );
+    }
     return g;
   });
   tagAnatomyPart(deltoidGroup, 'deltoids', 'muscular');
   systemGroup.add(deltoidGroup);
 
   // -------------------------------------------------------------------------
-  // 4. PECTORALIS MAJOR
+  // 4. PECTORALIS MAJOR (COHESIVE RADIATING FAN SHEET + SERRATUS ANTERIOR)
   // -------------------------------------------------------------------------
-  const pecMat = makeMuscleMat('#C34E4A');
+  const pecMat = makeStriatedMat('#FCE0DB', true);
   const pecGroup = buildSymmetricPair((sign) => {
     const g = new THREE.Group();
-    const pecGeo = new THREE.SphereGeometry(0.066, 18, 14);
-    const thickness = props.gender === 'male' ? 0.44 : 0.30;
-    pecGeo.scale((props.chestW / 0.17) * 1.15, 0.92, thickness * bulk);
-    const pec = new THREE.Mesh(pecGeo, pecMat);
-    pec.position.set(sign * (props.chestW * 0.46), 1.325, props.chestD * 0.72);
-    pec.rotation.y = sign * -0.34;
-    pec.rotation.z = sign * 0.14;
-    g.add(pec);
+    const cz = props.chestD * 0.80;
+    const thickness = (props.gender === 'male' ? 1.0 : 0.72) * bulk;
+
+    // Cohesive overlapping pectoralis major fiber sheets (reads as ONE continuous fan!)
+    const bands = [
+      // Clavicular head
+      [
+        new THREE.Vector3(sign * 0.024, 1.412, cz * 0.89),
+        new THREE.Vector3(sign * (props.chestW * 0.54), 1.384, cz * 0.97),
+        new THREE.Vector3(sign * (sx + 0.012), 1.348, 0.018),
+      ],
+      // Upper sternocostal
+      [
+        new THREE.Vector3(sign * 0.016, 1.372, cz * 1.00),
+        new THREE.Vector3(sign * (props.chestW * 0.56), 1.356, cz * 1.04),
+        new THREE.Vector3(sign * (sx + 0.012), 1.342, 0.014),
+      ],
+      // Mid-upper sternocostal
+      [
+        new THREE.Vector3(sign * 0.016, 1.334, cz * 1.03),
+        new THREE.Vector3(sign * (props.chestW * 0.58), 1.330, cz * 1.04),
+        new THREE.Vector3(sign * (sx + 0.010), 1.336, 0.012),
+      ],
+      // Mid-lower sternocostal
+      [
+        new THREE.Vector3(sign * 0.018, 1.298, cz * 1.02),
+        new THREE.Vector3(sign * (props.chestW * 0.58), 1.304, cz * 1.01),
+        new THREE.Vector3(sign * (sx + 0.010), 1.330, 0.010),
+      ],
+      // Lower abdominal-costal fold
+      [
+        new THREE.Vector3(sign * 0.024, 1.264, cz * 0.96),
+        new THREE.Vector3(sign * (props.chestW * 0.56), 1.280, cz * 0.95),
+        new THREE.Vector3(sign * (sx + 0.008), 1.324, 0.008),
+      ],
+    ];
+    for (const pts of bands) {
+      g.add(
+        new THREE.Mesh(
+          createEllipticalTube(
+            pts,
+            (t) => (0.022 + Math.sin(t * Math.PI) * 0.010) * thickness,
+            (t) => (0.010 + Math.sin(t * Math.PI) * 0.005) * thickness,
+            20,
+            10,
+            true,
+          ),
+          pecMat,
+        ),
+      );
+    }
+
+    // Serratus anterior finger-like slips along lateral ribs
+    for (let s = 0; s < 4; s += 1) {
+      const y = 1.235 - s * 0.024;
+      const slipPts = [
+        new THREE.Vector3(sign * (props.chestW * 0.72), y, 0.048 - s * 0.004),
+        new THREE.Vector3(sign * (props.chestW * 0.92), y + 0.012, 0.004),
+        new THREE.Vector3(sign * (props.chestW * 0.78), y + 0.024, -0.056),
+      ];
+      g.add(
+        new THREE.Mesh(
+          createEllipticalTube(slipPts, 0.008 * bulk, 0.0045 * bulk, 12, 8, true),
+          makeStriatedMat('#EBC8C0', true),
+        ),
+      );
+    }
     return g;
   });
   tagAnatomyPart(pecGroup, 'pectorals', 'muscular');
   systemGroup.add(pecGroup);
 
   // -------------------------------------------------------------------------
-  // 5. LATISSIMUS DORSI
+  // 5. LATISSIMUS DORSI + THORACOLUMBAR FASCIA
   // -------------------------------------------------------------------------
-  const latMat = makeMuscleMat('#B44643');
+  const latMat = makeStriatedMat('#E8C6BF', true);
   const latGroup = buildSymmetricPair((sign) => {
-    const latGeo = new THREE.SphereGeometry(0.078, 16, 12);
-    latGeo.scale((props.chestW / 0.17) * 0.95, 1.72, 0.30 * bulk);
-    const lat = new THREE.Mesh(latGeo, latMat);
-    lat.position.set(sign * (props.chestW * 0.52), 1.19, -0.082);
-    lat.rotation.y = sign * 0.48;
-    lat.rotation.z = sign * -0.18;
-    return lat;
+    const g = new THREE.Group();
+    const strips = [
+      [
+        new THREE.Vector3(sign * 0.032, 1.150, -0.078),
+        new THREE.Vector3(sign * (props.chestW * 0.72), 1.245, -0.068),
+        new THREE.Vector3(sign * (sx - 0.002), 1.335, -0.022),
+      ],
+      [
+        new THREE.Vector3(sign * 0.044, 1.020, -0.072),
+        new THREE.Vector3(sign * (props.chestW * 0.76), 1.185, -0.056),
+        new THREE.Vector3(sign * (sx - 0.004), 1.326, -0.018),
+      ],
+    ];
+    for (const pts of strips) {
+      g.add(
+        new THREE.Mesh(
+          createEllipticalTube(
+            pts,
+            (t) => (0.024 + Math.sin(t * Math.PI) * 0.016) * bulk,
+            0.009 * bulk,
+            18,
+            10,
+            true,
+          ),
+          latMat,
+        ),
+      );
+    }
+    return g;
   });
   tagAnatomyPart(latGroup, 'latissimus', 'muscular');
   systemGroup.add(latGroup);
 
   // -------------------------------------------------------------------------
-  // 6. RECTUS ABDOMINIS (SEGMENTED) & OBLIQUES
+  // 6. RECTUS ABDOMINIS (SCULPTED CONTINUOUS COLUMNS + TENDINOUS INSCRIPTIONS) & OBLIQUES
   // -------------------------------------------------------------------------
-  const absMat = makeMuscleMat('#BE4D4A');
+  const absMat = makeStriatedMat('#F6D8D2', true);
   const absGroup = new THREE.Group();
-  const absZ = props.waistD * 0.86;
-  // 4 paired segmented bellies along linea alba
-  const abRows = [1.16, 1.10, 1.03, 0.95];
-  abRows.forEach((y, idx) => {
-    const bellyH = idx === 3 ? 0.044 : 0.030;
-    const bellyW = (idx === 3 ? 0.025 : 0.030) * (props.waistW / 0.14);
-    for (const sign of [-1, 1] as const) {
-      const bellyGeo = new THREE.SphereGeometry(bellyW, 12, 10);
-      bellyGeo.scale(1.0, bellyH / bellyW, 0.42 * bulk);
-      const belly = new THREE.Mesh(bellyGeo, absMat);
-      belly.position.set(sign * (bellyW * 1.12), y, absZ - idx * 0.002);
-      absGroup.add(belly);
-    }
-  });
-  // Linea alba central tendon strip
-  const linea = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.25, 0.006), tendonMat);
-  linea.position.set(0, 1.05, absZ + 0.002);
-  absGroup.add(linea);
+  const absZ = props.waistD * 0.87;
+  const colW = 0.029 * (props.waistW / 0.136);
 
-  // External obliques flanking the waist
+  // Two continuous sculpted flat-ribbon rectus abdominis columns with subtle anatomical waist ripples
+  const rectusColumns = buildSymmetricPair((sign) => {
+    const g = new THREE.Group();
+    const colPts = [
+      new THREE.Vector3(sign * (colW * 1.15), 1.212, absZ - 0.004),
+      new THREE.Vector3(sign * (colW * 1.12), 1.110, absZ + 0.002),
+      new THREE.Vector3(sign * (colW * 1.05), 1.010, absZ + 0.002),
+      new THREE.Vector3(sign * (colW * 0.82), 0.875, absZ - 0.016),
+    ];
+    // Gentle rhythmic muscular ripples for 6-pack segments without separated round balls!
+    g.add(
+      new THREE.Mesh(
+        createEllipticalTube(
+          colPts,
+          (t) => colW * (1.02 - t * 0.28) * (0.94 + Math.sin(t * Math.PI * 7) * 0.06),
+          (t) => 0.0105 * bulk * (0.85 + Math.sin(t * Math.PI * 7) * 0.18),
+          28,
+          12,
+          true,
+        ),
+        absMat,
+      ),
+    );
+    // Crisp pearl-white tendinous inscriptions flush across column
+    for (const iy of [1.148, 1.078, 1.008]) {
+      const tendPts = [
+        new THREE.Vector3(sign * 0.005, iy, absZ + 0.009),
+        new THREE.Vector3(sign * (colW * 1.95), iy + 0.004, absZ + 0.004),
+      ];
+      g.add(new THREE.Mesh(createEllipticalTube(tendPts, 0.0028, 0.0022, 8, 6, true), tendonMat));
+    }
+    return g;
+  });
+  absGroup.add(rectusColumns);
+
+  // Central pearl-white linea alba aponeurosis
+  const lineaPts = [
+    new THREE.Vector3(0, 1.215, absZ - 0.002),
+    new THREE.Vector3(0, 1.045, absZ + 0.008),
+    new THREE.Vector3(0, 0.865, absZ - 0.012),
+  ];
+  absGroup.add(
+    new THREE.Mesh(createEllipticalTube(lineaPts, 0.0055, 0.0032, 16, 8, true), tendonMat),
+  );
+
+  // Sweeping diagonal external obliques with pale aponeurosis
   const obliques = buildSymmetricPair((sign) => {
-    const obGeo = new THREE.SphereGeometry(0.056, 14, 12);
-    obGeo.scale(0.42, 2.05, 0.95);
-    const ob = new THREE.Mesh(obGeo, makeMuscleMat('#B64946'));
-    ob.position.set(sign * (props.waistW * 0.86), 1.05, 0.015);
-    ob.rotation.z = sign * -0.06;
-    return ob;
+    const g = new THREE.Group();
+    for (let k = 0; k < 4; k += 1) {
+      const yOff = k * 0.040;
+      const obPts = [
+        new THREE.Vector3(sign * (props.waistW * 0.94), 1.185 - yOff, -0.012),
+        new THREE.Vector3(sign * (props.waistW * 0.92), 1.105 - yOff, 0.036),
+        new THREE.Vector3(sign * (props.waistW * 0.50), 1.005 - yOff, props.waistD * 0.82),
+      ];
+      g.add(
+        new THREE.Mesh(
+          createEllipticalTube(
+            obPts,
+            (t) => (0.020 + Math.sin(t * Math.PI) * 0.009) * bulk,
+            0.008 * bulk,
+            16,
+            10,
+            true,
+          ),
+          makeStriatedMat('#F0D0C8', true),
+        ),
+      );
+    }
+    return g;
   });
   absGroup.add(obliques);
 
@@ -179,12 +412,13 @@ export function buildMuscularSystem(
   systemGroup.add(absGroup);
 
   // -------------------------------------------------------------------------
-  // 7. THORACIC DIAPHRAGM (INTERNAL DOME PARTITION)
+  // 7. THORACIC DIAPHRAGM (INTERNAL DOME WITH CENTRAL TENDON)
   // -------------------------------------------------------------------------
   const diaphragmGroup = new THREE.Group();
-  const diaphragmMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#CC6560'),
-    roughness: 0.5,
+  const diaphragmMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#D46E68'),
+    map: textures.muscleAlbedo,
+    roughness: 0.46,
     metalness: 0.02,
     bumpMap: textures.muscleBump,
     bumpScale: 0.004,
@@ -192,8 +426,8 @@ export function buildMuscularSystem(
   });
   const domeGeo = new THREE.SphereGeometry(
     props.chestW * 0.72,
-    24,
-    12,
+    28,
+    14,
     0,
     Math.PI * 2,
     0,
@@ -201,41 +435,91 @@ export function buildMuscularSystem(
   );
   domeGeo.scale(1.0, 0.36, props.chestD / props.chestW);
   const dome = new THREE.Mesh(domeGeo, diaphragmMat);
-  dome.position.set(0, 1.175, 0.005);
+  dome.position.set(0, 1.202, 0.004);
   diaphragmGroup.add(dome);
   diaphragmGroup.name = 'diaphragm_part';
   tagAnatomyPart(diaphragmGroup, 'diaphragm', 'muscular');
   systemGroup.add(diaphragmGroup);
 
   // -------------------------------------------------------------------------
-  // 8. BICEPS & TRICEPS BRACHII + FOREARM MUSCLES
+  // 8. BICEPS BRACHII (2 HEADS), TRICEPS (HORSESHOE) & FOREARM + WRIST TENDONS
   // -------------------------------------------------------------------------
-  const armMat = makeMuscleMat('#C44F4B');
+  const armMat = makeStriatedMat('#FFE2DC', true);
+  const armDeepMat = makeStriatedMat('#ECCBC4', true);
+
   const upperArmGroup = buildSymmetricPair((sign) => {
     const g = new THREE.Group();
-    const ar = props.armRadius;
-    // Biceps (anterior)
-    const biPts = [
-      new THREE.Vector3(sign * (sx + 0.010), 1.355, 0.012),
-      new THREE.Vector3(sign * (sx + 0.026), 1.245, 0.016),
-      new THREE.Vector3(sign * (sx + 0.044), 1.135, 0.008),
+    const ar = props.armRadius / 0.046;
+
+    // Biceps long head (lateral anterior)
+    const biLongPts = [
+      new THREE.Vector3(sign * (sx + 0.014), 1.358, 0.012),
+      new THREE.Vector3(sign * (sx + 0.040), 1.244, 0.016),
+      new THREE.Vector3(sign * (sx + 0.064), 1.124, 0.008),
     ];
     g.add(
       new THREE.Mesh(
-        createTaperedTube(biPts, (t) => (0.014 + Math.sin(t * Math.PI) * 0.016) * (ar / 0.046), 16, 10, true),
+        createTaperedTube(
+          biLongPts,
+          (t) => (0.010 + Math.sin(t * Math.PI) * 0.013) * ar,
+          18,
+          12,
+          true,
+        ),
         armMat,
       ),
     );
-    // Triceps (posterior)
-    const triPts = [
-      new THREE.Vector3(sign * (sx + 0.008), 1.355, -0.024),
-      new THREE.Vector3(sign * (sx + 0.028), 1.250, -0.028),
-      new THREE.Vector3(sign * (sx + 0.046), 1.125, -0.016),
+
+    // Biceps short head (medial anterior)
+    const biShortPts = [
+      new THREE.Vector3(sign * (sx + 0.002), 1.352, 0.014),
+      new THREE.Vector3(sign * (sx + 0.026), 1.242, 0.015),
+      new THREE.Vector3(sign * (sx + 0.056), 1.122, 0.008),
     ];
     g.add(
       new THREE.Mesh(
-        createTaperedTube(triPts, (t) => (0.015 + Math.sin(t * Math.PI) * 0.017) * (ar / 0.046), 16, 10, true),
-        makeMuscleMat('#B84A46'),
+        createTaperedTube(
+          biShortPts,
+          (t) => (0.009 + Math.sin(t * Math.PI) * 0.012) * ar,
+          18,
+          12,
+          true,
+        ),
+        armMat,
+      ),
+    );
+
+    // Triceps lateral & long heads (posterior)
+    const triLatPts = [
+      new THREE.Vector3(sign * (sx + 0.018), 1.352, -0.022),
+      new THREE.Vector3(sign * (sx + 0.044), 1.248, -0.026),
+      new THREE.Vector3(sign * (sx + 0.066), 1.116, -0.016),
+    ];
+    const triLongPts = [
+      new THREE.Vector3(sign * (sx + 0.002), 1.354, -0.024),
+      new THREE.Vector3(sign * (sx + 0.028), 1.248, -0.028),
+      new THREE.Vector3(sign * (sx + 0.060), 1.116, -0.016),
+    ];
+    g.add(
+      new THREE.Mesh(
+        createTaperedTube(
+          triLatPts,
+          (t) => (0.010 + Math.sin(t * Math.PI) * 0.013) * ar,
+          18,
+          10,
+          true,
+        ),
+        armDeepMat,
+      ),
+      new THREE.Mesh(
+        createTaperedTube(
+          triLongPts,
+          (t) => (0.011 + Math.sin(t * Math.PI) * 0.013) * ar,
+          18,
+          10,
+          true,
+        ),
+        armDeepMat,
       ),
     );
     return g;
@@ -245,29 +529,85 @@ export function buildMuscularSystem(
 
   const forearmGroup = buildSymmetricPair((sign) => {
     const g = new THREE.Group();
-    const ar = props.armRadius;
-    const fPts = [
-      new THREE.Vector3(sign * (sx + 0.048), 1.105, 0.002),
-      new THREE.Vector3(sign * (sx + 0.060), 1.015, 0.008),
-      new THREE.Vector3(sign * (sx + 0.072), 0.875, 0.020),
+    const ar = props.armRadius / 0.046;
+
+    // Brachioradialis bridging smoothly across the lateral elbow joint
+    const brPts = [
+      new THREE.Vector3(sign * (sx + 0.062), 1.168, -0.002),
+      new THREE.Vector3(sign * (sx + 0.088), 1.050, 0.010),
+      new THREE.Vector3(sign * (sx + 0.112), 0.864, 0.024),
     ];
     g.add(
       new THREE.Mesh(
-        createTaperedTube(fPts, (t) => (0.030 * (1 - t * 0.56)) * (ar / 0.046), 16, 12, true),
-        makeMuscleMat('#BC4B47'),
+        createTaperedTube(
+          brPts,
+          (t) => (0.011 + Math.sin(Math.pow(t, 0.62) * Math.PI) * 0.015) * ar,
+          20,
+          12,
+          true,
+        ),
+        armMat,
       ),
     );
+
+    // Anterior forearm flexors & pronator teres crossing elbow crease smoothly
+    const flexPts = [
+      new THREE.Vector3(sign * (sx + 0.056), 1.132, 0.006),
+      new THREE.Vector3(sign * (sx + 0.080), 1.012, 0.012),
+      new THREE.Vector3(sign * (sx + 0.104), 0.858, 0.022),
+    ];
+    g.add(
+      new THREE.Mesh(
+        createTaperedTube(
+          flexPts,
+          (t) => (0.018 * (1 - t * 0.62) + Math.sin(t * Math.PI) * 0.006) * ar,
+          20,
+          12,
+          true,
+        ),
+        armDeepMat,
+      ),
+    );
+
+    // Posterior forearm extensors
+    const extPts = [
+      new THREE.Vector3(sign * (sx + 0.070), 1.104, -0.010),
+      new THREE.Vector3(sign * (sx + 0.092), 1.002, -0.002),
+      new THREE.Vector3(sign * (sx + 0.108), 0.856, 0.014),
+    ];
+    g.add(
+      new THREE.Mesh(
+        createTaperedTube(
+          extPts,
+          (t) => (0.016 * (1 - t * 0.60) + Math.sin(t * Math.PI) * 0.005) * ar,
+          18,
+          10,
+          true,
+        ),
+        armDeepMat,
+      ),
+    );
+
+    // Pearl-white carpal flexor/extensor retinaculum wrist cuff (Ref Image 1!)
+    const cuff = new THREE.Mesh(
+      new THREE.TorusGeometry(0.021 * ar, 0.0032, 8, 18),
+      tendonMat,
+    );
+    cuff.position.set(sign * (sx + 0.107), 0.856, 0.021);
+    cuff.rotation.x = Math.PI / 2;
+    cuff.rotation.y = sign * -0.14;
+    g.add(cuff);
     return g;
   });
   tagAnatomyPart(forearmGroup, 'forearm_muscles', 'muscular');
   systemGroup.add(forearmGroup);
 
   // -------------------------------------------------------------------------
-  // 9. GLUTEALS, QUADRICEPS, HAMSTRINGS & CALVES
+  // 9. GLUTEALS, SCULPTED QUADRICEPS (+SARTORIUS + IT BAND), HAMSTRINGS & CALVES
   // -------------------------------------------------------------------------
-  const gluteMat = makeMuscleMat('#B94946');
+  const gluteMat = makeStriatedMat('#ECCBC4', false);
   const gluteGroup = buildSymmetricPair((sign) => {
-    const gGeo = new THREE.SphereGeometry(0.076, 18, 14);
+    const gGeo = new THREE.SphereGeometry(0.074, 20, 14);
     const gluteScale = props.gender === 'female' ? 1.08 : 0.98;
     gGeo.scale(0.95 * gluteScale, 1.18, 0.72 * gluteScale);
     const glute = new THREE.Mesh(gGeo, gluteMat);
@@ -277,78 +617,204 @@ export function buildMuscularSystem(
   tagAnatomyPart(gluteGroup, 'gluteals', 'muscular');
   systemGroup.add(gluteGroup);
 
-  const quadMat = makeMuscleMat('#C6514D');
+  const quadMat = makeStriatedMat('#FFE4DE', true);
+  const quadDeepMat = makeStriatedMat('#F0CFC8', true);
   const quadGroup = buildSymmetricPair((sign) => {
     const g = new THREE.Group();
     const tr = props.thighRadius / 0.072;
-    // Rectus femoris & vasti anterior bundle
-    const qPts = [
-      new THREE.Vector3(sign * (tx * 0.98), 0.825, 0.028),
-      new THREE.Vector3(sign * (tx * 1.00), 0.665, 0.036),
-      new THREE.Vector3(sign * (tx * 0.95), 0.495, 0.026),
+
+    // 1. Rectus femoris (central anterior bipennate column -> patellar tendon)
+    const rfPts = [
+      new THREE.Vector3(sign * (tx * 1.00), 0.840, 0.036),
+      new THREE.Vector3(sign * (tx * 1.03), 0.670, 0.044),
+      new THREE.Vector3(sign * (tx * 0.98), 0.488, 0.036),
     ];
     g.add(
       new THREE.Mesh(
-        createTaperedTube(qPts, (t) => (0.024 + Math.sin(t * Math.PI) * 0.024) * tr, 18, 12, true),
+        createEllipticalTube(
+          rfPts,
+          (t) => (0.015 + Math.sin(t * Math.PI) * 0.017) * tr,
+          (t) => (0.013 + Math.sin(t * Math.PI) * 0.014) * tr,
+          20,
+          12,
+          true,
+        ),
         quadMat,
       ),
     );
-    // Vastus lateralis sweep
+
+    // 2. Vastus lateralis (broad sweeping lateral thigh contour)
     const vlPts = [
-      new THREE.Vector3(sign * (tx * 1.18), 0.790, 0.008),
-      new THREE.Vector3(sign * (tx * 1.24), 0.650, 0.012),
-      new THREE.Vector3(sign * (tx * 1.08), 0.500, 0.012),
+      new THREE.Vector3(sign * (tx * 1.24), 0.805, 0.008),
+      new THREE.Vector3(sign * (tx * 1.32), 0.655, 0.016),
+      new THREE.Vector3(sign * (tx * 1.16), 0.502, 0.018),
     ];
     g.add(
       new THREE.Mesh(
-        createTaperedTube(vlPts, (t) => (0.018 + Math.sin(t * Math.PI) * 0.020) * tr, 16, 10, true),
-        makeMuscleMat('#BE4D49'),
+        createEllipticalTube(
+          vlPts,
+          (t) => (0.016 + Math.sin(t * Math.PI) * 0.020) * tr,
+          (t) => (0.014 + Math.sin(t * Math.PI) * 0.015) * tr,
+          20,
+          12,
+          true,
+        ),
+        quadDeepMat,
       ),
     );
-    // Patellar tendon strap
-    const patTendon = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.010, 0.068, 8), tendonMat);
-    patTendon.position.set(sign * (tx * 0.95), 0.465, 0.036);
-    g.add(patTendon);
+
+    // 3. Vastus medialis (iconic inner teardrop bulge above knee!)
+    const vmPts = [
+      new THREE.Vector3(sign * (tx * 0.82), 0.720, 0.024),
+      new THREE.Vector3(sign * (tx * 0.78), 0.578, 0.028),
+      new THREE.Vector3(sign * (tx * 0.84), 0.486, 0.026),
+    ];
+    g.add(
+      new THREE.Mesh(
+        createTaperedTube(
+          vmPts,
+          (t) => (0.011 + Math.sin(Math.pow(t, 0.6) * Math.PI) * 0.018) * tr,
+          18,
+          12,
+          true,
+        ),
+        quadMat,
+      ),
+    );
+
+    // 4. Sartorius (graceful diagonal strap sweeping from ASIS across inner thigh to knee — iconic in Ref Image 1 & 2!)
+    const sartPts = [
+      new THREE.Vector3(sign * (props.pelvisFlare * 0.94), 0.916, 0.042),
+      new THREE.Vector3(sign * (tx * 0.98), 0.735, 0.048),
+      new THREE.Vector3(sign * (tx * 0.68), 0.575, 0.020),
+      new THREE.Vector3(sign * (tx * 0.76), 0.448, -0.004),
+    ];
+    g.add(
+      new THREE.Mesh(
+        createEllipticalTube(sartPts, 0.010 * tr, 0.0055 * tr, 22, 8, true),
+        makeStriatedMat('#F6D4CC', true),
+      ),
+    );
+
+    // 5. Adductor longus / gracilis medial thigh contour
+    const addPts = [
+      new THREE.Vector3(sign * 0.032, 0.818, 0.036),
+      new THREE.Vector3(sign * (tx * 0.60), 0.685, 0.016),
+      new THREE.Vector3(sign * (tx * 0.72), 0.525, 0.002),
+    ];
+    g.add(
+      new THREE.Mesh(
+        createTaperedTube(
+          addPts,
+          (t) => (0.012 + Math.sin(t * Math.PI) * 0.015) * tr,
+          16,
+          10,
+          true,
+        ),
+        quadDeepMat,
+      ),
+    );
+
+    // 6. White glistening Iliotibial (IT) tract along outer thigh & Patellar Quadriceps Tendon
+    const itPts = [
+      new THREE.Vector3(sign * (props.pelvisFlare * 0.96), 0.875, -0.004),
+      new THREE.Vector3(sign * (tx * 1.42), 0.660, 0.004),
+      new THREE.Vector3(sign * (tx * 1.18), 0.456, 0.008),
+    ];
+    g.add(
+      new THREE.Mesh(
+        createEllipticalTube(itPts, 0.012 * tr, 0.0038 * tr, 18, 8, true),
+        tendonMat,
+      ),
+    );
+
+    const patTendonPts = [
+      new THREE.Vector3(sign * (tx * 0.98), 0.515, 0.038),
+      new THREE.Vector3(sign * (tx * 0.98), 0.464, 0.042),
+      new THREE.Vector3(sign * (tx * 0.97), 0.415, 0.028),
+    ];
+    g.add(
+      new THREE.Mesh(
+        createEllipticalTube(patTendonPts, 0.016 * tr, 0.0055 * tr, 12, 8, true),
+        tendonMat,
+      ),
+    );
     return g;
   });
   tagAnatomyPart(quadGroup, 'quadriceps', 'muscular');
   systemGroup.add(quadGroup);
 
-  const hamMat = makeMuscleMat('#B44643');
+  const hamMat = makeStriatedMat('#E8C6BF', true);
   const hamGroup = buildSymmetricPair((sign) => {
+    const g = new THREE.Group();
     const tr = props.thighRadius / 0.072;
-    const hPts = [
-      new THREE.Vector3(sign * (tx * 0.94), 0.805, -0.028),
-      new THREE.Vector3(sign * (tx * 0.98), 0.645, -0.034),
-      new THREE.Vector3(sign * (tx * 0.95), 0.485, -0.020),
+
+    // Biceps femoris (lateral hamstring)
+    const bfPts = [
+      new THREE.Vector3(sign * (tx * 0.96), 0.806, -0.030),
+      new THREE.Vector3(sign * (tx * 1.12), 0.642, -0.034),
+      new THREE.Vector3(sign * (tx * 1.14), 0.468, -0.016),
     ];
-    return new THREE.Mesh(
-      createTaperedTube(hPts, (t) => (0.022 + Math.sin(t * Math.PI) * 0.023) * tr, 18, 12, true),
-      hamMat,
+    g.add(
+      new THREE.Mesh(
+        createTaperedTube(bfPts, (t) => (0.015 + Math.sin(t * Math.PI) * 0.018) * tr, 18, 12, true),
+        hamMat,
+      ),
     );
+
+    // Semitendinosus / semimembranosus (medial hamstring)
+    const smPts = [
+      new THREE.Vector3(sign * (tx * 0.84), 0.806, -0.030),
+      new THREE.Vector3(sign * (tx * 0.82), 0.642, -0.034),
+      new THREE.Vector3(sign * (tx * 0.82), 0.468, -0.016),
+    ];
+    g.add(
+      new THREE.Mesh(
+        createTaperedTube(smPts, (t) => (0.014 + Math.sin(t * Math.PI) * 0.017) * tr, 18, 12, true),
+        hamMat,
+      ),
+    );
+    return g;
   });
   tagAnatomyPart(hamGroup, 'hamstrings', 'muscular');
   systemGroup.add(hamGroup);
 
-  const calfMat = makeMuscleMat('#BE4D49');
+  const calfMat = makeStriatedMat('#F4D4CE', true);
   const calfGroup = buildSymmetricPair((sign) => {
     const g = new THREE.Group();
-    // Medial & lateral gastrocnemius heads
-    for (const headSign of [-1, 1] as const) {
-      const cGeo = new THREE.SphereGeometry(0.026, 14, 12);
-      cGeo.scale(0.86, 2.55, 0.92);
-      const head = new THREE.Mesh(cGeo, calfMat);
-      head.position.set(sign * (tx * 0.95) + headSign * 0.014, 0.315, -0.026);
-      g.add(head);
-    }
-    // Achilles tendon descending to calcaneus
-    const achillesPts = [
-      new THREE.Vector3(sign * (tx * 0.94), 0.245, -0.026),
-      new THREE.Vector3(sign * (tx * 0.94), 0.140, -0.024),
-      new THREE.Vector3(sign * (tx * 0.94), 0.052, -0.028),
+    // Sculpted medial (slightly lower) & lateral gastrocnemius heads
+    const medPts = [
+      new THREE.Vector3(sign * (tx * 0.88), 0.452, -0.018),
+      new THREE.Vector3(sign * (tx * 0.82), 0.320, -0.034),
+      new THREE.Vector3(sign * (tx * 0.94), 0.215, -0.028),
+    ];
+    const latPts = [
+      new THREE.Vector3(sign * (tx * 1.08), 0.452, -0.018),
+      new THREE.Vector3(sign * (tx * 1.14), 0.335, -0.032),
+      new THREE.Vector3(sign * (tx * 0.98), 0.228, -0.028),
     ];
     g.add(
-      new THREE.Mesh(createTaperedTube(achillesPts, (t) => 0.012 - t * 0.004, 12, 8, true), tendonMat),
+      new THREE.Mesh(
+        createTaperedTube(medPts, (t) => 0.010 + Math.sin(t * Math.PI) * 0.018, 16, 12, true),
+        calfMat,
+      ),
+      new THREE.Mesh(
+        createTaperedTube(latPts, (t) => 0.010 + Math.sin(t * Math.PI) * 0.017, 16, 12, true),
+        calfMat,
+      ),
+    );
+
+    // Sculpted white Achilles tendon
+    const achillesPts = [
+      new THREE.Vector3(sign * (tx * 0.96), 0.250, -0.028),
+      new THREE.Vector3(sign * (tx * 0.95), 0.145, -0.025),
+      new THREE.Vector3(sign * (tx * 0.95), 0.050, -0.028),
+    ];
+    g.add(
+      new THREE.Mesh(
+        createEllipticalTube(achillesPts, (t) => 0.011 - t * 0.003, 0.007, 14, 10, true),
+        tendonMat,
+      ),
     );
     return g;
   });
@@ -356,31 +822,54 @@ export function buildMuscularSystem(
   systemGroup.add(calfGroup);
 
   // -------------------------------------------------------------------------
-  // 10. FACIAL / JAW MUSCLES, ERECTOR SPINAE, HIP FLEXORS & TIBIALIS ANTERIOR
+  // 10. FACIAL MUSCLES (ORBICULARIS OCULI/ORIS, ZYGOMATICUS, MASSETER, TEMPORALIS),
+  //     ERECTOR SPINAE, HIP FLEXORS & TIBIALIS ANTERIOR
   // -------------------------------------------------------------------------
-  // Facial & Jaw Muscles (Temporalis + Masseter)
-  const facialMat = makeMuscleMat('#C65753');
+  const facialMat = makeStriatedMat('#F8DAD4', false);
   const facialGroup = buildSymmetricPair((sign) => {
     const g = new THREE.Group();
-    const tempGeo = new THREE.SphereGeometry(0.026, 12, 10);
-    tempGeo.scale(0.32, 1.15, 1.25);
+
+    // Temporalis fan on temple
+    const tempGeo = new THREE.SphereGeometry(0.028, 14, 10);
+    tempGeo.scale(0.28, 1.12, 1.24);
     const temp = new THREE.Mesh(tempGeo, facialMat);
-    temp.position.set(sign * 0.068, 1.662, 0.010);
+    temp.position.set(sign * 0.066, 1.662, 0.008);
     g.add(temp);
 
-    const massGeo = new THREE.SphereGeometry(0.017, 12, 10);
-    massGeo.scale(0.45, 1.38, 0.92);
-    const mass = new THREE.Mesh(massGeo, facialMat);
-    mass.position.set(sign * (0.052 * props.jawScale), 1.598, 0.036);
-    mass.rotation.z = sign * 0.14;
-    g.add(mass);
+    // Masseter jaw block
+    const massPts = [
+      new THREE.Vector3(sign * 0.052, 1.628, 0.044),
+      new THREE.Vector3(sign * (0.048 * props.jawScale), 1.582, 0.036),
+    ];
+    g.add(
+      new THREE.Mesh(
+        createEllipticalTube(massPts, 0.012, 0.006, 10, 8, true),
+        facialMat,
+      ),
+    );
+
+    // Zygomaticus major & levator labii cheek muscles (clean skull forehead so brain shines clearly!)
+    const zygPts = [
+      new THREE.Vector3(sign * 0.044, 1.630, 0.056),
+      new THREE.Vector3(sign * 0.028, 1.612, 0.070),
+      new THREE.Vector3(sign * 0.018, 1.598, 0.078),
+    ];
+    g.add(new THREE.Mesh(createEllipticalTube(zygPts, 0.0046, 0.0026, 10, 8, true), facialMat));
+
     return g;
   });
+
+  // Subtle buccinator / orbicularis oris peri-oral muscle pad
+  const mouthPad = new THREE.Mesh(new THREE.SphereGeometry(0.018, 14, 10), facialMat);
+  mouthPad.scale.set(1.25, 0.56, 0.36);
+  mouthPad.position.set(0, 1.598, 0.078);
+  facialGroup.add(mouthPad);
+
   tagAnatomyPart(facialGroup, 'facial_muscles', 'muscular');
   systemGroup.add(facialGroup);
 
-  // Erector Spinae (twin deep paraspinal columns)
-  const erectorMat = makeMuscleMat('#AE4441');
+  // Erector Spinae
+  const erectorMat = makeStriatedMat('#E6C4BC', true);
   const erectorGroup = buildSymmetricPair((sign) => {
     const pts = [
       new THREE.Vector3(sign * 0.026, 0.905, -0.062),
@@ -396,8 +885,8 @@ export function buildMuscularSystem(
   tagAnatomyPart(erectorGroup, 'erector_spinae', 'muscular');
   systemGroup.add(erectorGroup);
 
-  // Hip Flexors (Iliopsoas linking lumbar spine to upper inner femur)
-  const psoasMat = makeMuscleMat('#BD4E4B');
+  // Hip Flexors (Iliopsoas)
+  const psoasMat = makeStriatedMat('#F0CEC6', true);
   const hipFlexorGroup = buildSymmetricPair((sign) => {
     const pts = [
       new THREE.Vector3(sign * 0.028, 1.085, -0.022),
@@ -412,21 +901,35 @@ export function buildMuscularSystem(
   tagAnatomyPart(hipFlexorGroup, 'hip_flexors', 'muscular');
   systemGroup.add(hipFlexorGroup);
 
-  // Shin & Ankle Muscles (Tibialis Anterior)
-  const shinMat = makeMuscleMat('#C2504C');
+  // Tibialis Anterior & Extensor Retinaculum
+  const shinMat = makeStriatedMat('#F6D8D2', true);
   const shinGroup = buildSymmetricPair((sign) => {
     const g = new THREE.Group();
     const pts = [
-      new THREE.Vector3(sign * (tx * 0.96 + 0.012), 0.415, 0.014),
-      new THREE.Vector3(sign * (tx * 0.95 + 0.014), 0.285, 0.018),
-      new THREE.Vector3(sign * (tx * 0.94 + 0.008), 0.125, 0.012),
+      new THREE.Vector3(sign * (tx * 0.98 + 0.012), 0.415, 0.014),
+      new THREE.Vector3(sign * (tx * 0.97 + 0.014), 0.285, 0.020),
+      new THREE.Vector3(sign * (tx * 0.95 + 0.006), 0.092, 0.014),
     ];
     g.add(
       new THREE.Mesh(
-        createTaperedTube(pts, (t) => 0.012 + Math.sin(t * Math.PI) * 0.009 - t * 0.005, 16, 10, true),
+        createTaperedTube(
+          pts,
+          (t) => 0.010 + Math.sin(Math.pow(t, 0.65) * Math.PI) * 0.011 - t * 0.004,
+          18,
+          10,
+          true,
+        ),
         shinMat,
       ),
     );
+    // Ankle extensor retinaculum band
+    const ankleBand = new THREE.Mesh(
+      new THREE.TorusGeometry(0.024, 0.0032, 8, 18),
+      tendonMat,
+    );
+    ankleBand.position.set(sign * (tx * 0.95), 0.080, 0.004);
+    ankleBand.rotation.x = Math.PI / 2;
+    g.add(ankleBand);
     return g;
   });
   tagAnatomyPart(shinGroup, 'tibialis_anterior', 'muscular');

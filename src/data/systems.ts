@@ -118,8 +118,8 @@ export const FILTER_PRESETS: FilterPreset[] = [
     description:
       'Translucent anatomical body shell revealing skeleton, muscles, and internal organs.',
     visibility: createVisibilityMap(ALL_SYSTEM_IDS),
-    skinOpacity: 0.34,
-    muscleOpacity: 0.44,
+    skinOpacity: 0.22,
+    muscleOpacity: 0.72,
   },
   {
     id: 'surface',
