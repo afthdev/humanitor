@@ -7,6 +7,7 @@ import {
 import { FilterDock } from './components/FilterDock';
 import { InspectorPanel, type InspectorTab } from './components/InspectorPanel';
 import { TopBar } from './components/TopBar';
+import { VitalsHud } from './components/VitalsHud';
 import { ANATOMY_PART_MAP, getPartsForGender } from './data/anatomyParts';
 import { FILTER_PRESETS } from './data/systems';
 import { getSymptomsForGender } from './data/symptoms';
@@ -20,6 +21,7 @@ import type {
   FilterPresetId,
   Gender,
   Language,
+  PhysiologyMode,
   SystemId,
   SystemVisibilityMap,
 } from './types/anatomy';
@@ -65,6 +67,7 @@ export function App() {
   const [skinOpacity, setSkinOpacity] = useState<number>(DEFAULT_PRESET.skinOpacity);
   const [muscleOpacity, setMuscleOpacity] = useState<number>(DEFAULT_PRESET.muscleOpacity);
   const [livingMotion, setLivingMotion] = useState<boolean>(true);
+  const [physiologyMode, setPhysiologyMode] = useState<PhysiologyMode>('resting');
 
   // Interactive selection state
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
@@ -276,6 +279,7 @@ export function App() {
       highlightedPartIds,
       isolatedPartId,
       livingMotion,
+      physiologyMode,
       theme,
     }),
     [
@@ -287,12 +291,16 @@ export function App() {
       highlightedPartIds,
       isolatedPartId,
       livingMotion,
+      physiologyMode,
       theme,
     ],
   );
 
   return (
     <div className="app-shell">
+      <a href="#main-workspace" className="skip-link">
+        {t.skipToContent}
+      </a>
       <TopBar
         language={language}
         onLanguageChange={setLanguage}
@@ -308,13 +316,24 @@ export function App() {
         onToggleMobilePanel={() => setMobilePanelOpen((o) => !o)}
       />
 
-      <main className="workspace">
+      <main id="main-workspace" className="workspace" tabIndex={-1}>
         <section className="stage-area">
           <AnatomyViewport
             ref={viewportRef}
             language={language}
             visualState={visualState}
             onSelectPart={handleSelectPart}
+          />
+
+          <VitalsHud
+            language={language}
+            livingMotion={livingMotion}
+            physiologyMode={physiologyMode}
+            onToggleLivingMotion={() => setLivingMotion((m) => !m)}
+            onChangePhysiologyMode={(mode) => {
+              setPhysiologyMode(mode);
+              setLivingMotion(true);
+            }}
           />
 
           {/* Subtle Active Symptom Highlight Banner */}

@@ -1,42 +1,60 @@
 :root {
-  --bg-page: #f5f6f8;
-  --bg-stage-center: #ffffff;
-  --bg-stage-edge: #eaedf2;
-  --bg-surface: rgba(255, 255, 255, 0.86);
+  --font-serif: 'Iowan Old Style', 'New York', 'Charter', Georgia, 'Times New Roman', serif;
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'SF Mono', ui-monospace, 'JetBrains Mono', Menlo, Monaco, Consolas, monospace;
+
+  /* Warm Alabaster Editorial Medical Studio Surfaces */
+  --bg-page: #f7f5f0;
+  --bg-stage-center: #fcfbf8;
+  --bg-stage-edge: #ebe6dc;
+  --bg-surface: rgba(255, 255, 255, 0.90);
   --bg-surface-solid: #ffffff;
-  --bg-subtle: #f1f3f6;
-  --bg-hover: #e9edf3;
-  --border: rgba(15, 23, 42, 0.08);
-  --border-strong: rgba(15, 23, 42, 0.14);
-  --text-primary: #111827;
-  --text-secondary: #4b5563;
-  --text-muted: #6b7280;
-  --accent: #1d4ed8;
-  --accent-soft: rgba(29, 78, 216, 0.1);
-  --shadow-sm: 0 2px 10px rgba(15, 23, 42, 0.06);
-  --shadow-md: 0 10px 30px rgba(15, 23, 42, 0.1);
-  --radius-sm: 8px;
-  --radius-md: 12px;
+  --bg-subtle: #f1ede4;
+  --bg-hover: #e7e1d5;
+  --border: rgba(24, 23, 21, 0.09);
+  --border-strong: rgba(24, 23, 21, 0.16);
+
+  /* Ink Typography (WCAG AA/AAA) */
+  --text-primary: #181715;
+  --text-secondary: #4e4a44;
+  --text-muted: #6c675f;
+
+  /* Refined Clinical Pine Accent + Arterial Coral */
+  --accent: #1e6b52;
+  --accent-soft: rgba(30, 107, 82, 0.12);
+  --vital-red: #cf2a42;
+  --vital-red-soft: rgba(207, 42, 66, 0.11);
+  --vital-sky: #0369a1;
+  --focus-ring: #181715;
+
+  --shadow-sm: 0 2px 10px rgba(24, 23, 21, 0.05);
+  --shadow-md: 0 10px 28px rgba(24, 23, 21, 0.09);
+  --radius-sm: 9px;
+  --radius-md: 14px;
   --radius-pill: 999px;
 }
 
 :root[data-theme='dark'] {
-  --bg-page: #0c1017;
-  --bg-stage-center: #161d29;
-  --bg-stage-edge: #090c12;
-  --bg-surface: rgba(20, 26, 36, 0.86);
-  --bg-surface-solid: #141a24;
-  --bg-subtle: #1b2330;
-  --bg-hover: #232d3d;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.15);
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --accent: #60a5fa;
-  --accent-soft: rgba(96, 165, 250, 0.14);
-  --shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 12px 34px rgba(0, 0, 0, 0.5);
+  --bg-page: #111317;
+  --bg-stage-center: #1a1f28;
+  --bg-stage-edge: #0c0e12;
+  --bg-surface: rgba(22, 26, 33, 0.88);
+  --bg-surface-solid: #161a21;
+  --bg-subtle: #1e232d;
+  --bg-hover: #262d39;
+  --border: rgba(245, 243, 238, 0.09);
+  --border-strong: rgba(245, 243, 238, 0.17);
+  --text-primary: #f5f3ee;
+  --text-secondary: #b2ada2;
+  --text-muted: #8a867d;
+  --accent: #3cb88e;
+  --accent-soft: rgba(60, 184, 142, 0.16);
+  --vital-red: #f45b6e;
+  --vital-red-soft: rgba(244, 91, 110, 0.15);
+  --vital-sky: #5cc4f5;
+  --focus-ring: #f5f3ee;
+  --shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.36);
+  --shadow-md: 0 12px 34px rgba(0, 0, 0, 0.52);
 }
 
 *,
@@ -55,8 +73,8 @@ body,
   overflow: hidden;
   background: var(--bg-page);
   color: var(--text-primary);
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -64,6 +82,31 @@ button,
 input {
   font: inherit;
   color: inherit;
+  touch-action: manipulation;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 100;
+  padding: 9px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--text-primary);
+  color: var(--bg-surface-solid);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: top 140ms ease;
+}
+
+.skip-link:focus {
+  top: 12px;
 }
 
 /* =========================================================================
@@ -124,8 +167,9 @@ input {
 }
 
 .brand-name {
-  font-size: 15px;
-  font-weight: 650;
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 
@@ -353,7 +397,7 @@ input {
 /* Hover badge */
 .hover-pill {
   position: absolute;
-  top: 16px;
+  top: 66px;
   right: 16px;
   display: inline-flex;
   align-items: center;
@@ -959,10 +1003,11 @@ input {
 
 .detail-title {
   margin: 2px 0 0;
-  font-size: 18px;
-  font-weight: 680;
+  font-family: var(--font-serif);
+  font-size: 22px;
+  font-weight: 700;
   letter-spacing: -0.02em;
-  line-height: 1.25;
+  line-height: 1.2;
 }
 
 .detail-latin {
@@ -1291,5 +1336,211 @@ input {
 
   .hover-pill {
     display: none;
+  }
+
+  .vitals-hud {
+    top: 52px;
+    left: 10px;
+    bottom: auto;
+    padding: 6px 8px;
+    gap: 6px;
+  }
+
+  .vitals-wave-wrap {
+    display: none;
+  }
+}
+
+/* =========================================================================
+   LIVE PHYSIOLOGICAL VITALS TELEMETRY HUD (ECG + BPM + RESP + MODE)
+   ========================================================================= */
+@keyframes ecgSweep {
+  0% {
+    stroke-dashoffset: 180;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes heartBeatPop {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  14% {
+    transform: scale(1.22);
+  }
+  28% {
+    transform: scale(0.96);
+  }
+  40% {
+    transform: scale(1.14);
+  }
+  58% {
+    transform: scale(1);
+  }
+}
+
+.vitals-hud {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 9px 6px 10px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  transition: border-color 180ms ease, opacity 180ms ease;
+}
+
+.vitals-hud.is-paused {
+  opacity: 0.78;
+}
+
+.vitals-wave-wrap {
+  display: flex;
+  align-items: center;
+  color: var(--vital-red);
+  padding: 2px 6px;
+  border-radius: 7px;
+  background: var(--vital-red-soft);
+}
+
+.vitals-ecg-svg {
+  display: block;
+}
+
+.vitals-ecg-grid {
+  opacity: 0.28;
+}
+
+.vitals-ecg-trace {
+  stroke-dasharray: 180;
+  stroke-dashoffset: 0;
+}
+
+.vitals-hud.is-live .vitals-ecg-trace {
+  animation: ecgSweep 1.65s linear infinite;
+}
+
+.vitals-hud.is-live.is-active-mode .vitals-ecg-trace {
+  animation-duration: 1.02s;
+}
+
+.vitals-metrics {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vital-metric {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-family: var(--font-mono);
+  line-height: 1;
+}
+
+.vital-metric-hr {
+  color: var(--vital-red);
+}
+
+.vital-metric-resp {
+  color: var(--vital-sky);
+}
+
+.vitals-hud.is-live .vital-heart-icon {
+  animation: heartBeatPop 0.84s ease-out infinite;
+}
+
+.vitals-hud.is-live.is-active-mode .vital-heart-icon {
+  animation-duration: 0.51s;
+}
+
+.vital-num {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.vital-unit {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.vitals-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--border-strong);
+}
+
+.vitals-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.phys-switch {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+.phys-btn {
+  border: none;
+  background: transparent;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.phys-btn:hover {
+  color: var(--text-primary);
+}
+
+.phys-btn.is-active {
+  background: var(--text-primary);
+  color: var(--bg-surface-solid);
+}
+
+.vitals-play-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface-solid);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 130ms ease, transform 90ms ease;
+}
+
+.vitals-play-btn:hover {
+  background: var(--bg-hover);
+}
+
+.vitals-play-btn:active {
+  transform: scale(0.92);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vitals-hud.is-live .vitals-ecg-trace,
+  .vitals-hud.is-live .vital-heart-icon {
+    animation: none;
   }
 }

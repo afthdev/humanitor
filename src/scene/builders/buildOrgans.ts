@@ -20,6 +20,12 @@ export interface OrganSystemsResult {
     heart: THREE.Object3D;
     rightLung: THREE.Object3D;
     leftLung: THREE.Object3D;
+    stomach: THREE.Object3D;
+  };
+  flowCurves: {
+    arteries: THREE.CatmullRomCurve3[];
+    veins: THREE.CatmullRomCurve3[];
+    nerves: THREE.CatmullRomCurve3[];
   };
 }
 
@@ -175,6 +181,11 @@ export function buildAllOrganSystems(
   tagAnatomyPart(pulmonaryGroup, 'pulmonary_vessels', 'cardiovascular');
   cardioGroup.add(pulmonaryGroup);
 
+  // Flow spline collectors for animated hemodynamic blood cells & neural action potentials
+  const arterialFlowCurves: THREE.CatmullRomCurve3[] = [];
+  const venousFlowCurves: THREE.CatmullRomCurve3[] = [];
+  const nerveFlowCurves: THREE.CatmullRomCurve3[] = [];
+
   // AORTA & SYSTEMIC ARTERIAL TREE
   const arteriesGroup = new THREE.Group();
   // Ascending aorta -> aortic arch -> descending thoracic & abdominal aorta
@@ -186,6 +197,7 @@ export function buildAllOrganSystems(
     new THREE.Vector3(0.006, 1.160, -0.020),
     new THREE.Vector3(0.004, 0.985, -0.012),
   ];
+  arterialFlowCurves.push(new THREE.CatmullRomCurve3(aortaPts));
   arteriesGroup.add(
     new THREE.Mesh(createTaperedTube(aortaPts, (t) => 0.0108 - t * 0.0026, 30, 10, true), arteryMat),
   );
@@ -202,6 +214,7 @@ export function buildAllOrganSystems(
       new THREE.Vector3(sign * 0.024, 1.475, 0.012),
       new THREE.Vector3(sign * 0.028, 1.595, 0.008),
     ];
+    arterialFlowCurves.push(new THREE.CatmullRomCurve3(carotidPts));
     g.add(new THREE.Mesh(createTaperedTube(carotidPts, (t) => 0.0044 - t * 0.0012, 14, 8, true), arteryMat));
 
     // Subclavian -> Brachial -> Forearm artery
@@ -213,6 +226,7 @@ export function buildAllOrganSystems(
       new THREE.Vector3(sign * (sx + 0.056), 1.005, 0.012),
       new THREE.Vector3(sign * (sx + 0.072), 0.855, 0.022),
     ];
+    arterialFlowCurves.push(new THREE.CatmullRomCurve3(armArtPts));
     g.add(new THREE.Mesh(createTaperedTube(armArtPts, (t) => 0.0046 - t * 0.0024, 24, 8, true), arteryMat));
 
     // Common iliac -> Femoral -> Tibial artery
@@ -225,6 +239,7 @@ export function buildAllOrganSystems(
       new THREE.Vector3(sign * (tx * 0.90), 0.240, -0.002),
       new THREE.Vector3(sign * (tx * 0.92), 0.080, 0.008),
     ];
+    arterialFlowCurves.push(new THREE.CatmullRomCurve3(legArtPts));
     g.add(new THREE.Mesh(createTaperedTube(legArtPts, (t) => 0.0062 - t * 0.0036, 28, 8, true), arteryMat));
 
     // Renal artery to kidney
@@ -253,19 +268,21 @@ export function buildAllOrganSystems(
     new THREE.Vector3(-0.020, 1.150, -0.014),
     new THREE.Vector3(-0.018, 0.975, -0.012),
   ];
+  venousFlowCurves.push(new THREE.CatmullRomCurve3([...ivcPts].reverse()));
   veinsGroup.add(new THREE.Mesh(createTaperedTube(ivcPts, 0.0098, 18, 8, true), veinMat));
 
   const pairedVeins = buildSymmetricPair((sign) => {
     const g = new THREE.Group();
-    // Internal jugular vein
+    // Internal jugular vein (flows downward toward heart)
     const jugPts = [
       new THREE.Vector3(-0.024, 1.396, 0.014),
       new THREE.Vector3(sign * 0.033, 1.472, 0.014),
       new THREE.Vector3(sign * 0.035, 1.592, 0.004),
     ];
+    venousFlowCurves.push(new THREE.CatmullRomCurve3([...jugPts].reverse()));
     g.add(new THREE.Mesh(createTaperedTube(jugPts, (t) => 0.0048 - t * 0.0012, 14, 8, true), veinMat));
 
-    // Subclavian -> Cephalic / Brachial vein
+    // Subclavian -> Cephalic / Brachial vein (returns from wrist to heart)
     const armVeinPts = [
       new THREE.Vector3(-0.024, 1.392, 0.014),
       new THREE.Vector3(sign * (sx * 0.60), 1.396, 0.014),
@@ -274,9 +291,10 @@ export function buildAllOrganSystems(
       new THREE.Vector3(sign * (sx + 0.064), 1.000, 0.016),
       new THREE.Vector3(sign * (sx + 0.078), 0.858, 0.024),
     ];
+    venousFlowCurves.push(new THREE.CatmullRomCurve3([...armVeinPts].reverse()));
     g.add(new THREE.Mesh(createTaperedTube(armVeinPts, (t) => 0.0044 - t * 0.0022, 24, 8, true), veinMat));
 
-    // Iliac -> Femoral -> Great saphenous vein
+    // Iliac -> Femoral -> Great saphenous vein (returns from ankle to IVC)
     const legVeinPts = [
       new THREE.Vector3(-0.018, 0.975, -0.012),
       new THREE.Vector3(sign * 0.045, 0.892, 0.010),
@@ -286,6 +304,7 @@ export function buildAllOrganSystems(
       new THREE.Vector3(sign * (tx * 0.84), 0.235, 0.004),
       new THREE.Vector3(sign * (tx * 0.86), 0.082, 0.010),
     ];
+    venousFlowCurves.push(new THREE.CatmullRomCurve3([...legVeinPts].reverse()));
     g.add(new THREE.Mesh(createTaperedTube(legVeinPts, (t) => 0.0058 - t * 0.0034, 28, 8, true), veinMat));
     return g;
   });
@@ -702,6 +721,7 @@ export function buildAllOrganSystems(
     new THREE.Vector3(0, 1.020, -0.032),
     new THREE.Vector3(0, 0.910, -0.048),
   ];
+  nerveFlowCurves.push(new THREE.CatmullRomCurve3(cordPts));
   const spinalCord = new THREE.Mesh(
     createTaperedTube(cordPts, (t) => 0.0068 - t * 0.0024, 30, 8, true),
     nerveMat,
@@ -721,6 +741,7 @@ export function buildAllOrganSystems(
       new THREE.Vector3(sign * (sx + 0.058), 1.005, 0.010),
       new THREE.Vector3(sign * (sx + 0.074), 0.830, 0.024),
     ];
+    nerveFlowCurves.push(new THREE.CatmullRomCurve3(medianPts));
     g.add(new THREE.Mesh(createTaperedTube(medianPts, (t) => 0.0038 - t * 0.0018, 24, 6, true), nerveMat));
 
     // Ulnar secondary branch
@@ -748,6 +769,7 @@ export function buildAllOrganSystems(
       new THREE.Vector3(sign * (tx * 0.92), 0.240, -0.014),
       new THREE.Vector3(sign * (tx * 0.92), 0.070, -0.008),
     ];
+    nerveFlowCurves.push(new THREE.CatmullRomCurve3(sciPts));
     g.add(new THREE.Mesh(createTaperedTube(sciPts, (t) => 0.0052 - t * 0.0028, 28, 8, true), nerveMat));
 
     // Femoral anterior nerve branch
@@ -763,40 +785,58 @@ export function buildAllOrganSystems(
   tagAnatomyPart(sciaticGroup, 'sciatic_nerves', 'nervous');
   nervousGroup.add(sciaticGroup);
 
-  // Eyes & Optic Nerves (sculpted eyeballs + iris + pupils + optic chiasm)
+  // Eyes & Optic Nerves (realistic cornea, striated iris texture, aligned flush with sculpted eyelids)
   const eyesGroup = buildSymmetricPair((sign) => {
     const g = new THREE.Group();
+    const eyeX = sign * 0.0265;
+    const eyeY = 1.646;
+    const eyeZ = 0.0785;
+
     const sclera = new THREE.Mesh(
-      new THREE.SphereGeometry(0.0125, 16, 14),
+      new THREE.SphereGeometry(0.0118, 18, 16),
       new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color('#F8FAFC'),
-        roughness: 0.16,
-        clearcoat: 0.6,
+        color: new THREE.Color('#F7F5F2'),
+        roughness: 0.14,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.08,
       }),
     );
-    sclera.position.set(sign * 0.025, 1.644, 0.068);
+    sclera.position.set(eyeX, eyeY, eyeZ);
     g.add(sclera);
 
-    const iris = new THREE.Mesh(
-      new THREE.SphereGeometry(0.0064, 12, 10),
-      new THREE.MeshStandardMaterial({ color: new THREE.Color('#3B82A6'), roughness: 0.25 }),
+    const irisDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(0.0056, 20),
+      new THREE.MeshPhysicalMaterial({
+        map: textures.irisMap,
+        roughness: 0.12,
+        clearcoat: 0.95,
+        clearcoatRoughness: 0.05,
+      }),
     );
-    iris.scale.set(1, 1, 0.45);
-    iris.position.set(sign * 0.025, 1.644, 0.0785);
-    g.add(iris);
+    irisDisc.position.set(eyeX, eyeY, eyeZ + 0.0117);
+    g.add(irisDisc);
 
-    const pupil = new THREE.Mesh(
-      new THREE.SphereGeometry(0.0032, 10, 8),
-      new THREE.MeshStandardMaterial({ color: new THREE.Color('#0F172A'), roughness: 0.15 }),
+    // Subtle corneal glint dome
+    const cornea = new THREE.Mesh(
+      new THREE.SphereGeometry(0.0058, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.45),
+      new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#FFFFFF'),
+        roughness: 0.04,
+        metalness: 0.0,
+        transparent: true,
+        opacity: 0.22,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.04,
+      }),
     );
-    pupil.scale.set(1, 1, 0.4);
-    pupil.position.set(sign * 0.025, 1.644, 0.0802);
-    g.add(pupil);
+    cornea.rotation.x = Math.PI / 2;
+    cornea.position.set(eyeX, eyeY, eyeZ + 0.0102);
+    g.add(cornea);
 
     // Optic nerve running back to optic chiasm
     const opticPts = [
-      new THREE.Vector3(sign * 0.025, 1.644, 0.056),
-      new THREE.Vector3(sign * 0.014, 1.642, 0.032),
+      new THREE.Vector3(eyeX, eyeY, eyeZ - 0.012),
+      new THREE.Vector3(sign * 0.014, 1.643, 0.036),
       new THREE.Vector3(0, 1.642, 0.014),
     ];
     g.add(new THREE.Mesh(createTaperedTube(opticPts, 0.0026, 10, 6, true), nerveMat));
@@ -1104,6 +1144,12 @@ export function buildAllOrganSystems(
       heart: heartGroup,
       rightLung: rightLungGroup,
       leftLung: leftLungGroup,
+      stomach,
+    },
+    flowCurves: {
+      arteries: arterialFlowCurves,
+      veins: venousFlowCurves,
+      nerves: nerveFlowCurves,
     },
   };
 }

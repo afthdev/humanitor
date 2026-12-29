@@ -37,8 +37,8 @@ export function buildSkeletonSystem(
   });
 
   const darkSocketMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#3B3630'),
-    roughness: 0.9,
+    color: new THREE.Color('#7B7166'),
+    roughness: 0.88,
     metalness: 0.0,
   });
 
@@ -260,7 +260,13 @@ export function buildSkeletonSystem(
   tagAnatomyPart(sternumGroup, 'sternum', 'skeletal');
   systemGroup.add(sternumGroup);
 
+  const ribcagePivot = new THREE.Group();
+  ribcagePivot.name = 'ribcage_breath_pivot';
+  ribcagePivot.position.set(0, 1.30, -0.04);
+
   const ribcageGroup = new THREE.Group();
+  ribcageGroup.position.set(0, -1.30, 0.04);
+  ribcagePivot.add(ribcageGroup);
   const ribMat = makeBoneMat('#EFE8D7');
   const ribScaleX = props.chestW / 0.17;
   const ribScaleZ = props.chestD / 0.114;
@@ -315,8 +321,8 @@ export function buildSkeletonSystem(
       }
     }
   }
-  tagAnatomyPart(ribcageGroup, 'ribcage', 'skeletal');
-  systemGroup.add(ribcageGroup);
+  tagAnatomyPart(ribcagePivot, 'ribcage', 'skeletal');
+  systemGroup.add(ribcagePivot);
 
   // -------------------------------------------------------------------------
   // 5. CLAVICLES & SCAPULAE

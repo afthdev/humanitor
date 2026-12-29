@@ -33,6 +33,15 @@ export interface UiStrings {
   playVitalMotion: string;
   toggleVitalMotionAria: string;
 
+  // Live Vitals HUD
+  vitalsAria: string;
+  physiologyModeAria: string;
+  resting: string;
+  active: string;
+  bpmLabel: string;
+  respLabel: string;
+  skipToContent: string;
+
   // Filter dock & layers
   presetsAria: string;
   layers: string;
@@ -107,6 +116,14 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     pauseVitalMotion: 'Pause heartbeat & breathing',
     playVitalMotion: 'Play heartbeat & breathing',
     toggleVitalMotionAria: 'Toggle vital sign animation',
+
+    vitalsAria: 'Live physiological vital signs',
+    physiologyModeAria: 'Physiological state',
+    resting: 'Rest',
+    active: 'Active',
+    bpmLabel: 'BPM',
+    respLabel: '/min',
+    skipToContent: 'Skip to anatomy workspace',
 
     presetsAria: 'Model filter presets',
     layers: 'Layers',
@@ -213,6 +230,11 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
         description:
           'Translucent anatomical body shell revealing skeleton, muscles, and internal organs.',
       },
+      surface: {
+        label: 'Surface',
+        description:
+          'Lifelike outer human body with sculpted facial features, blinking eyes, and natural breathing.',
+      },
       skeleton: {
         label: 'Skeleton',
         description: 'Complete axial and appendicular skeletal framework with joints & cartilage.',
@@ -272,6 +294,14 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     pauseVitalMotion: 'Jeda detak jantung & napas',
     playVitalMotion: 'Putar detak jantung & napas',
     toggleVitalMotionAria: 'Aktifkan/nonaktifkan animasi vital',
+
+    vitalsAria: 'Tanda vital fisiologis langsung',
+    physiologyModeAria: 'Kondisi fisiologis',
+    resting: 'Istirahat',
+    active: 'Aktif',
+    bpmLabel: 'BPM',
+    respLabel: '/mnt',
+    skipToContent: 'Lewati ke ruang anatomi',
 
     presetsAria: 'Filter tampilan model',
     layers: 'Lapisan',
@@ -376,6 +406,11 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
       full: {
         label: 'Tubuh Penuh',
         description: 'Lapisan tubuh transparan menampilkan rangka, otot, dan seluruh organ dalam.',
+      },
+      surface: {
+        label: 'Permukaan',
+        description:
+          'Tampilan tubuh manusia realistis lengkap dengan kontur wajah, kedipan mata, dan napas alami.',
       },
       skeleton: {
         label: 'Kerangka',

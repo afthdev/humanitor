@@ -19,6 +19,10 @@ function makeDummyTextures(): ProceduralTextureSet {
     muscleBump: dummy as unknown as THREE.CanvasTexture,
     brainBump: dummy as unknown as THREE.CanvasTexture,
     organBump: dummy as unknown as THREE.CanvasTexture,
+    skinAlbedo: dummy as unknown as THREE.CanvasTexture,
+    skinBump: dummy as unknown as THREE.CanvasTexture,
+    skinRoughness: dummy as unknown as THREE.CanvasTexture,
+    irisMap: dummy as unknown as THREE.CanvasTexture,
     dispose: () => dummy.dispose(),
   };
 }

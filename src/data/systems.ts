@@ -115,10 +115,20 @@ export const FILTER_PRESETS: FilterPreset[] = [
   {
     id: 'full',
     label: 'Full Body',
-    description: 'Translucent anatomical body shell revealing skeleton, muscles, and internal organs.',
+    description:
+      'Translucent anatomical body shell revealing skeleton, muscles, and internal organs.',
     visibility: createVisibilityMap(ALL_SYSTEM_IDS),
-    skinOpacity: 0.24,
-    muscleOpacity: 0.42,
+    skinOpacity: 0.34,
+    muscleOpacity: 0.44,
+  },
+  {
+    id: 'surface',
+    label: 'Surface',
+    description:
+      'Lifelike outer human surface with sculpted landmarks, skin micro-texture, and natural living motion.',
+    visibility: createVisibilityMap(['integumentary', 'nervous']),
+    skinOpacity: 0.98,
+    muscleOpacity: 0,
   },
   {
     id: 'skeleton',
@@ -131,7 +141,8 @@ export const FILTER_PRESETS: FilterPreset[] = [
   {
     id: 'organs',
     label: 'Organs',
-    description: 'Internal viscera across cardiovascular, respiratory, digestive, urinary, endocrine, and reproductive systems.',
+    description:
+      'Internal viscera across cardiovascular, respiratory, digestive, urinary, endocrine, and reproductive systems.',
     visibility: createVisibilityMap([
       'integumentary',
       'cardiovascular',
@@ -141,7 +152,7 @@ export const FILTER_PRESETS: FilterPreset[] = [
       'endocrine',
       'reproductive',
     ]),
-    skinOpacity: 0.14,
+    skinOpacity: 0.18,
     muscleOpacity: 0,
   },
   {
@@ -157,15 +168,15 @@ export const FILTER_PRESETS: FilterPreset[] = [
     label: 'Nervous',
     description: 'Brain, spinal cord, and major peripheral nerve pathways within a ghosted frame.',
     visibility: createVisibilityMap(['integumentary', 'skeletal', 'nervous']),
-    skinOpacity: 0.12,
+    skinOpacity: 0.16,
     muscleOpacity: 0,
   },
   {
     id: 'circulatory',
     label: 'Vessels',
-    description: 'Heart, arterial tree, and venous network over a subtle anatomical silhouette.',
+    description: 'Heart, arterial tree, and venous network with live hemodynamic blood flow.',
     visibility: createVisibilityMap(['integumentary', 'cardiovascular']),
-    skinOpacity: 0.15,
+    skinOpacity: 0.18,
     muscleOpacity: 0,
   },
 ];

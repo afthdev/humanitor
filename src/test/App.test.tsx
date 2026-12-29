@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 
 // Mock AnatomyViewport so jsdom tests run without WebGL context
@@ -13,6 +13,8 @@ vi.mock('../components/AnatomyViewport', async () => {
           selectedPartId: string | null;
           highlightedPartIds: string[];
           visibility: Record<string, boolean>;
+          physiologyMode: string;
+          livingMotion: boolean;
         };
         onSelectPart: (id: string) => void;
       },
@@ -30,6 +32,8 @@ vi.mock('../components/AnatomyViewport', async () => {
           data-highlighted={props.visualState.highlightedPartIds.join(',')}
           data-skeleton-visible={String(props.visualState.visibility.skeletal)}
           data-skin-visible={String(props.visualState.visibility.integumentary)}
+          data-physiology={props.visualState.physiologyMode}
+          data-living={String(props.visualState.livingMotion)}
         >
           <button type="button" onClick={() => props.onSelectPart('heart')}>
             Click 3D Heart
@@ -41,6 +45,10 @@ vi.mock('../components/AnatomyViewport', async () => {
 });
 
 describe('Humanitor App interactions', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
   it('switches between Male and Female models and updates sex-specific anatomy', () => {
     render(<App />);
     const viewport = screen.getByTestId('mock-3d-viewport');
@@ -114,5 +122,20 @@ describe('Humanitor App interactions', () => {
     const drawerBtn = screen.getByRole('button', { name: /Tampilkan panel anatomi/i });
     fireEvent.click(drawerBtn);
     expect(screen.getByRole('button', { name: /Sembunyikan panel anatomi/i })).toBeInTheDocument();
+  });
+
+  it('switches physiological modes (Rest/Active) and realistic Surface preset', () => {
+    render(<App />);
+    const viewport = screen.getByTestId('mock-3d-viewport');
+    expect(viewport).toHaveAttribute('data-physiology', 'resting');
+    expect(screen.getByText('72')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Active' }));
+    expect(viewport).toHaveAttribute('data-physiology', 'active');
+    expect(screen.getByText('118')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Surface' }));
+    expect(viewport).toHaveAttribute('data-skin-visible', 'true');
+    expect(viewport).toHaveAttribute('data-skeleton-visible', 'false');
   });
 });

@@ -2,6 +2,8 @@ export type Language = 'en' | 'id';
 
 export type Gender = 'male' | 'female';
 
+export type PhysiologyMode = 'resting' | 'active';
+
 export type SystemId =
   | 'integumentary'
   | 'skeletal'
@@ -26,6 +28,7 @@ export type BodyRegion =
 
 export type FilterPresetId =
   | 'full'
+  | 'surface'
   | 'skeleton'
   | 'organs'
   | 'muscular'
