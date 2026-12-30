@@ -137,5 +137,6 @@ describe('Humanitor App interactions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Surface' }));
     expect(viewport).toHaveAttribute('data-skin-visible', 'true');
     expect(viewport).toHaveAttribute('data-skeleton-visible', 'false');
+    expect(screen.getByText('Crafted by afthdev.ai')).toBeInTheDocument();
   });
 });

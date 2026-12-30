@@ -861,6 +861,17 @@ input {
   padding: 10px 12px 24px;
 }
 
+.inspector-footer {
+  flex-shrink: 0;
+  padding: 9px 14px;
+  border-top: 1px solid var(--border);
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+}
+
 /* Accordions & lists */
 .directory-list {
   display: flex;

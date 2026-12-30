@@ -458,6 +458,10 @@ export function InspectorPanel({
           </div>
         ) : null}
       </div>
+
+      <footer className="inspector-footer">
+        <span>Crafted by afthdev.ai</span>
+      </footer>
     </aside>
   );
 }
