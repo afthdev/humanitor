@@ -10,6 +10,7 @@ import type { CameraViewId, Language, ProjectedCallout, Vec3Tuple } from '../typ
 
 export interface AnatomyViewportHandle {
   focusOnPoint: (target: Vec3Tuple, offset: Vec3Tuple) => void;
+  focusOnPart?: (partId: string, fallbackTarget: Vec3Tuple, offset: Vec3Tuple) => void;
   setCameraView: (view: CameraViewId) => void;
 }
 
@@ -29,11 +30,15 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
 
     const [hoveredPartId, setHoveredPartId] = useState<string | null>(null);
     const [callout, setCallout] = useState<ProjectedCallout | null>(null);
+    const [loadingProgress, setLoadingProgress] = useState<number | null>(null);
     const [webglUnavailable, setWebglUnavailable] = useState(false);
 
     useImperativeHandle(ref, () => ({
       focusOnPoint: (target, offset) => {
         controllerRef.current?.focusOnPoint(target, offset);
+      },
+      focusOnPart: (partId, fallbackTarget, offset) => {
+        controllerRef.current?.focusOnPart(partId, fallbackTarget, offset);
       },
       setCameraView: (view) => {
         controllerRef.current?.setCameraView(view);
@@ -48,6 +53,7 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
         const controller = new HumanSceneController(container, visualState, {
           onSelectPart: (partId) => onSelectRef.current(partId),
           onHoverPart: (partId) => setHoveredPartId(partId),
+          onLoadingProgress: (pct) => setLoadingProgress(pct),
           onCalloutUpdate: (nextCallout) => {
             setCallout((prev) => {
               if (!nextCallout && !prev) return prev;
@@ -88,6 +94,17 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
     return (
       <div className="viewport-root" aria-label={t.viewportAria}>
         <div ref={containerRef} className="viewport-canvas-host" />
+
+        {loadingProgress !== null && !webglUnavailable && (
+          <div className="model-loading-pill" role="status" aria-live="polite">
+            <span className="model-loading-dot" aria-hidden="true" />
+            <span>
+              {language === 'id'
+                ? `Memuat model anatomi HD… ${loadingProgress}%`
+                : `Loading HD 3D anatomy… ${loadingProgress}%`}
+            </span>
+          </div>
+        )}
 
         {webglUnavailable && (
           <div className="viewport-fallback" role="status">

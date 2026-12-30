@@ -120,16 +120,17 @@ input {
 }
 
 .topbar {
-  height: 54px;
+  min-height: 54px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 16px;
+  padding: env(safe-area-inset-top, 0px) 16px 0;
   background: var(--bg-surface-solid);
   border-bottom: 1px solid var(--border);
   z-index: 30;
+  transition: background-color 220ms ease, border-color 220ms ease;
 }
 
 .topbar-left {
@@ -394,6 +395,39 @@ input {
   color: var(--text-secondary);
 }
 
+.model-loading-pill {
+  position: absolute;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  pointer-events: none;
+}
+
+.model-loading-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: heartBeatPop 1.2s ease-in-out infinite;
+}
+
+.mobile-drawer-backdrop {
+  display: none;
+}
+
 /* Hover badge */
 .hover-pill {
   position: absolute;
@@ -558,7 +592,7 @@ input {
 /* Bottom Filter Dock */
 .filter-dock-wrap {
   position: absolute;
-  bottom: 18px;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -1275,12 +1309,22 @@ input {
     display: inline-flex;
   }
 
+  .mobile-drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 19;
+    background: rgba(12, 14, 18, 0.36);
+    backdrop-filter: blur(2px);
+  }
+
   .inspector {
     position: fixed;
-    top: 54px;
+    top: calc(54px + env(safe-area-inset-top, 0px));
     right: 0;
     bottom: 0;
     width: min(340px, 88vw);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
     transform: translateX(100%);
     transition: transform 220ms ease;
     box-shadow: var(--shadow-md);
@@ -1296,7 +1340,7 @@ input {
   }
 
   .filter-dock-wrap {
-    bottom: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -1308,7 +1352,7 @@ input {
 
 @media (max-width: 640px) {
   .topbar {
-    padding: 0 10px;
+    padding: env(safe-area-inset-top, 0px) 10px 0;
     gap: 6px;
   }
 
@@ -1325,9 +1369,29 @@ input {
     display: flex;
   }
 
-  .gender-btn {
+  .drawer-search-wrap .search-input {
+    height: 40px;
+    font-size: 16px;
+  }
+
+  .icon-btn {
+    width: 38px;
+    height: 38px;
+  }
+
+  .cam-btn {
+    min-height: 32px;
     padding: 4px 10px;
-    font-size: 12px;
+  }
+
+  .preset-btn {
+    min-height: 36px;
+    padding: 6px 13px;
+  }
+
+  .gender-btn {
+    padding: 5px 10px;
+    font-size: 12.5px;
   }
 
   .install-pill span {

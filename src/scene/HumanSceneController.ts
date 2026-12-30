@@ -1,7 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ANATOMY_PART_MAP } from '../data/anatomyParts';
+import { ALL_SYSTEM_IDS } from '../data/systems';
 import type {
   CameraViewId,
   Gender,
@@ -16,7 +22,18 @@ import { buildAllOrganSystems } from './builders/buildOrgans';
 import { buildSkeletonSystem } from './builders/buildSkeleton';
 import { buildSkinSystem, type SkinAnimTargets } from './builders/buildSkin';
 import { getGenderProportions } from './geometryUtils';
-import { createProceduralTextures, type ProceduralTextureSet } from './textures';
+import {
+  createAnatomicalMaterial,
+  generateWorldBoxUVs,
+  GLB_NODE_MAP,
+  resolveGlbNodeKey,
+  resolveSkinRegionFromHit,
+} from './glbAnatomyMapper';
+import {
+  createProceduralTextures,
+  createStudioHdriEnvironment,
+  type ProceduralTextureSet,
+} from './textures';
 
 export interface SceneVisualState {
   gender: Gender;
@@ -35,6 +52,7 @@ export interface SceneCallbacks {
   onSelectPart: (partId: string | null) => void;
   onHoverPart: (partId: string | null) => void;
   onCalloutUpdate: (callout: ProjectedCallout | null) => void;
+  onLoadingProgress?: (progress: number | null) => void;
 }
 
 interface StoredMaterialBaseline {
@@ -43,6 +61,13 @@ interface StoredMaterialBaseline {
   baseOpacity: number;
   baseTransparent: boolean;
   baseDepthWrite: boolean;
+}
+
+interface AnimTargetRecord {
+  obj: THREE.Object3D;
+  basePos: THREE.Vector3;
+  baseScale: THREE.Vector3;
+  baseRot: THREE.Euler;
 }
 
 interface FlowParticleSpec {
@@ -59,7 +84,38 @@ interface FlowSystemBundle {
   baseRadius: number;
 }
 
-const DEFAULT_CAMERA_POS = new THREE.Vector3(0, 0.90, 3.16);
+/**
+ * GTAOPass subclass that skips translucent meshes (e.g. ghosted skin shell, floor discs)
+ * during the G-buffer normal/depth pass so internal muscles, ribs, and organs receive
+ * crisp real-time Ambient Occlusion without outer-shell occlusion artifacts.
+ */
+class TranslucentAwareGTAOPass extends GTAOPass {
+  _overrideVisibility(): void {
+    const scene = this.scene;
+    const cache = (this as unknown as { _visibilityCache: Map<THREE.Object3D, boolean> })
+      ._visibilityCache;
+
+    scene.traverse((object) => {
+      cache.set(object, object.visible);
+      if (object instanceof THREE.Points || object instanceof THREE.Line) {
+        object.visible = false;
+        return;
+      }
+      if (object.userData.skipAoPass) {
+        object.visible = false;
+        return;
+      }
+      if (object instanceof THREE.Mesh) {
+        const mat = Array.isArray(object.material) ? object.material[0] : object.material;
+        if (mat && mat.transparent && mat.opacity < 0.72) {
+          object.visible = false;
+        }
+      }
+    });
+  }
+}
+
+const DEFAULT_CAMERA_POS = new THREE.Vector3(0, 0.90, 3.08);
 const DEFAULT_TARGET = new THREE.Vector3(0, 0.85, 0);
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
 
@@ -82,6 +138,44 @@ function evalBreathWave(phase: number): number {
   return Math.pow(0.5 + 0.5 * Math.cos(exT * Math.PI), 1.28);
 }
 
+function recordTarget(obj: THREE.Object3D | undefined | null): AnimTargetRecord | undefined {
+  if (!obj) return undefined;
+  return {
+    obj,
+    basePos: obj.position.clone(),
+    baseScale: obj.scale.clone(),
+    baseRot: obj.rotation.clone(),
+  };
+}
+
+function createStudioBackdropTexture(theme: 'light' | 'dark'): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(256, 215, 24, 256, 256, 360);
+    if (theme === 'dark') {
+      grad.addColorStop(0, '#1e2430');
+      grad.addColorStop(0.58, '#13171f');
+      grad.addColorStop(1, '#0b0d12');
+    } else {
+      grad.addColorStop(0, '#fcfbf8');
+      grad.addColorStop(0.62, '#f3efe6');
+      grad.addColorStop(1, '#e7e1d5');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 512);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// Shared module-level GLB cache so switching Male <-> Female is instant after initial load
+const glbTemplateCache = new Map<Gender, THREE.Group>();
+
 export class HumanSceneController {
   private container: HTMLElement;
   private callbacks: SceneCallbacks;
@@ -89,33 +183,38 @@ export class HumanSceneController {
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private controls: OrbitControls;
-  private pmrem: THREE.PMREMGenerator;
+  private composer: EffectComposer | null = null;
+  private gtaoPass: TranslucentAwareGTAOPass | null = null;
+
   private envRenderTarget: THREE.WebGLRenderTarget;
+  private backdropTexture: THREE.CanvasTexture;
   private textures: ProceduralTextureSet;
+  private currentTheme: 'light' | 'dark';
 
   private humanRoot: THREE.Group | null = null;
   private systemGroups = new Map<SystemId, THREE.Group>();
   private partMeshes = new Map<string, THREE.Mesh[]>();
+  private partCenters = new Map<string, THREE.Vector3>();
   private materialBaselines = new WeakMap<THREE.Material, StoredMaterialBaseline>();
+  private isGlbActive = false;
+  private activeModelHeight = 1.72;
+  private loadVersion = 0;
 
   private animatedTargets: {
-    heart?: THREE.Object3D;
-    heartVentricles?: THREE.Object3D;
-    heartAtria?: THREE.Object3D;
-    aorticArch?: THREE.Object3D;
-    rightLung?: THREE.Object3D;
-    leftLung?: THREE.Object3D;
-    liver?: THREE.Object3D;
-    liverBaseY?: number;
-    stomach?: THREE.Object3D;
-    stomachBaseY?: number;
-    smallIntestine?: THREE.Object3D;
-    smallIntestineBaseY?: number;
-    largeIntestine?: THREE.Object3D;
-    largeIntestineBaseY?: number;
-    diaphragm?: THREE.Object3D;
-    ribcage?: THREE.Object3D;
-    sternum?: THREE.Object3D;
+    heart?: AnimTargetRecord;
+    heartVentricles?: AnimTargetRecord;
+    heartAtria?: AnimTargetRecord;
+    aorticArch?: AnimTargetRecord;
+    rightLung?: AnimTargetRecord;
+    leftLung?: AnimTargetRecord;
+    liver?: AnimTargetRecord;
+    stomach?: AnimTargetRecord;
+    smallIntestine?: AnimTargetRecord;
+    largeIntestine?: AnimTargetRecord;
+    diaphragm?: AnimTargetRecord;
+    ribcage?: AnimTargetRecord;
+    sternum?: AnimTargetRecord;
+    glbSkin?: AnimTargetRecord;
     skin?: SkinAnimTargets;
   } = {};
 
@@ -149,7 +248,7 @@ export class HumanSceneController {
   private prefersReducedMotion = false;
   private motionMediaQuery: MediaQueryList | null = null;
 
-  // Phase-continuous physiological simulation state (zero jumps on mode switch!)
+  // Phase-continuous physiological simulation state
   private livingBlend = 1;
   private smoothHeartHz = 1.2;
   private smoothRespHz = 0.233;
@@ -165,11 +264,9 @@ export class HumanSceneController {
   private nerveFlowPhase = 0;
   private ambientTime = 0;
 
-  // Natural asymmetric eye blinking
   private nextBlinkAt = 2.6;
   private blinkDuration = 0.26;
 
-  // Smooth camera transition state
   private cameraTransition: {
     startPos: THREE.Vector3;
     endPos: THREE.Vector3;
@@ -192,6 +289,7 @@ export class HumanSceneController {
     this.container = container;
     this.state = { ...initialState };
     this.callbacks = callbacks;
+    this.currentTheme = initialState.theme;
 
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
       this.motionMediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -207,38 +305,39 @@ export class HumanSceneController {
     this.smoothBloodSpeed = isActiveInit ? 0.48 : 0.26;
     this.smoothNerveSpeed = isActiveInit ? 0.78 : 0.44;
 
-    // 1. Renderer with soft shadows & ACES filmic tone mapping
+    // 1. Renderer with soft shadows & ACES Filmic Tone Mapping + sRGB output
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
-      alpha: true,
+      alpha: false,
       powerPreference: 'high-performance',
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 1.04;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.container.appendChild(this.renderer.domElement);
 
-    // 2. Scene & neutral PBR studio environment
+    // 2. Scene, Studio Softbox HDRI Environment & Seamless Radial Backdrop
     this.scene = new THREE.Scene();
-    this.pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.envRenderTarget = this.pmrem.fromScene(new RoomEnvironment(), 0.04);
+    this.backdropTexture = createStudioBackdropTexture(initialState.theme);
+    this.scene.background = this.backdropTexture;
+    this.envRenderTarget = createStudioHdriEnvironment(this.renderer, initialState.theme);
     this.scene.environment = this.envRenderTarget.texture;
-    this.scene.environmentIntensity = 0.62;
+    this.scene.environmentIntensity = initialState.theme === 'dark' ? 0.78 : 0.84;
 
     // 3. Camera & damped OrbitControls
     const width = Math.max(container.clientWidth, 1);
     const height = Math.max(container.clientHeight, 1);
-    this.camera = new THREE.PerspectiveCamera(35, width / height, 0.08, 25);
+    this.camera = new THREE.PerspectiveCamera(35, width / height, 0.06, 25);
     this.camera.position.copy(DEFAULT_CAMERA_POS);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.copy(DEFAULT_TARGET);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.065;
-    this.controls.minDistance = 0.36;
+    this.controls.minDistance = 0.34;
     this.controls.maxDistance = 4.6;
     this.controls.maxPolarAngle = Math.PI * 0.92;
     this.controls.minPolarAngle = Math.PI * 0.06;
@@ -248,11 +347,11 @@ export class HumanSceneController {
     this.controls.update();
 
     // 4. Sculpted Medical-Atlas 4-Point Studio Lighting Rig
-    const hemi = new THREE.HemisphereLight('#FFFDF9', '#B9C7D8', 0.92);
+    const hemi = new THREE.HemisphereLight('#FFFDF9', '#B9C7D8', 0.56);
     this.scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight('#FFF8EE', 1.92);
-    keyLight.position.set(2.1, 3.1, 2.8);
+    const keyLight = new THREE.DirectionalLight('#FFF6EA', 1.65);
+    keyLight.position.set(2.2, 3.0, 2.7);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 0.5;
@@ -265,20 +364,24 @@ export class HumanSceneController {
     keyLight.shadow.radius = 4;
     this.scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight('#CFE3FC', 0.80);
-    fillLight.position.set(-2.6, 1.8, 1.6);
+    const fillLight = new THREE.DirectionalLight('#CFE3FC', 0.72);
+    fillLight.position.set(-2.5, 1.8, 1.6);
     this.scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight('#FFE4C9', 1.05);
-    rimLight.position.set(0.3, 2.3, -2.8);
+    const rimLight = new THREE.DirectionalLight('#FFE4C9', 0.95);
+    rimLight.position.set(0.3, 2.2, -2.8);
     this.scene.add(rimLight);
 
-    const bounceLight = new THREE.DirectionalLight('#F2D5C4', 0.36);
+    const bounceLight = new THREE.DirectionalLight('#F2D5C4', 0.30);
     bounceLight.position.set(0, -1.5, 1.3);
     this.scene.add(bounceLight);
 
-    // 5. Architectural Studio Measurement Pedestal + Soft Contact Shadow Plane
+    // 5. Post-Processing Pipeline: EffectComposer + Translucent-Aware GTAO + OutputPass
+    this.initPostProcessing(width, height);
+
+    // 6. Architectural Studio Measurement Pedestal + Soft Contact Shadow Plane
     this.pedestalGroup = new THREE.Group();
+    this.pedestalGroup.userData.skipAoPass = true;
 
     const discGeo = new THREE.CircleGeometry(0.46, 64);
     discGeo.rotateX(-Math.PI / 2);
@@ -289,6 +392,7 @@ export class HumanSceneController {
     });
     this.floorDisc = new THREE.Mesh(discGeo, discMat);
     this.floorDisc.position.y = 0.001;
+    this.floorDisc.userData.skipAoPass = true;
     this.pedestalGroup.add(this.floorDisc);
 
     const shadowGeo = new THREE.CircleGeometry(0.64, 48);
@@ -297,6 +401,7 @@ export class HumanSceneController {
     this.shadowPlane = new THREE.Mesh(shadowGeo, shadowMat);
     this.shadowPlane.position.y = 0.002;
     this.shadowPlane.receiveShadow = true;
+    this.shadowPlane.userData.skipAoPass = true;
     this.pedestalGroup.add(this.shadowPlane);
 
     const outerRingGeo = new THREE.RingGeometry(0.455, 0.466, 72);
@@ -309,6 +414,7 @@ export class HumanSceneController {
     });
     this.floorRingOuter = new THREE.Mesh(outerRingGeo, outerRingMat);
     this.floorRingOuter.position.y = 0.003;
+    this.floorRingOuter.userData.skipAoPass = true;
     this.pedestalGroup.add(this.floorRingOuter);
 
     const innerRingGeo = new THREE.RingGeometry(0.32, 0.326, 64);
@@ -321,6 +427,7 @@ export class HumanSceneController {
     });
     this.floorRingInner = new THREE.Mesh(innerRingGeo, innerRingMat);
     this.floorRingInner.position.y = 0.003;
+    this.floorRingInner.userData.skipAoPass = true;
     this.pedestalGroup.add(this.floorRingInner);
 
     const tickVerts: number[] = [];
@@ -340,16 +447,17 @@ export class HumanSceneController {
       opacity: 0.45,
     });
     this.floorTicks = new THREE.LineSegments(tickGeo, tickMat);
+    this.floorTicks.userData.skipAoPass = true;
     this.pedestalGroup.add(this.floorTicks);
 
     this.scene.add(this.pedestalGroup);
 
-    // 6. Procedural PBR textures & initial human build
+    // 7. Procedural PBR maps (Albedo + Normal + Roughness) & Model Load
     this.textures = createProceduralTextures();
-    this.rebuildHumanModel(initialState.gender);
+    this.loadHumanModel(initialState.gender);
     this.applyState(initialState, true);
 
-    // 7. Events & ResizeObserver
+    // 8. Events & ResizeObserver
     this.handleResize();
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(this.container);
@@ -362,6 +470,54 @@ export class HumanSceneController {
 
     this.clock.start();
     this.animate();
+  }
+
+  private initPostProcessing(width: number, height: number) {
+    try {
+      if (!this.renderer.capabilities.isWebGL2) return;
+      const rt = new THREE.WebGLRenderTarget(width, height, {
+        type: THREE.HalfFloatType,
+        samples: 4,
+      });
+      const composer = new EffectComposer(this.renderer, rt);
+      composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      composer.setSize(width, height);
+
+      const renderPass = new RenderPass(this.scene, this.camera);
+      composer.addPass(renderPass);
+
+      const gtaoPass = new TranslucentAwareGTAOPass(this.scene, this.camera, width, height);
+      gtaoPass.output = GTAOPass.OUTPUT.Default;
+      gtaoPass.blendIntensity = 0.56;
+      gtaoPass.updateGtaoMaterial({
+        radius: 0.085,
+        distanceExponent: 1.8,
+        thickness: 0.45,
+        scale: 1.15,
+        samples: 12,
+        distanceFallOff: 0.85,
+      });
+      gtaoPass.updatePdMaterial({
+        lumaPhi: 10,
+        depthPhi: 2,
+        normalPhi: 3,
+        radius: 3.5,
+        radiusExponent: 1.5,
+        rings: 2,
+        samples: 12,
+      });
+      composer.addPass(gtaoPass);
+
+      const outputPass = new OutputPass();
+      composer.addPass(outputPass);
+
+      this.composer = composer;
+      this.gtaoPass = gtaoPass;
+    } catch {
+      // Fallback safely to direct WebGL rendering when post-processing targets aren't supported
+      this.composer = null;
+      this.gtaoPass = null;
+    }
   }
 
   private handleMotionPrefChange = (e: MediaQueryListEvent) => {
@@ -379,14 +535,15 @@ export class HumanSceneController {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
+    this.composer?.setSize(width, height);
   }
 
-  private disposeGroupResources(group: THREE.Object3D) {
+  private disposeGroupResources(group: THREE.Object3D, keepGeometries = false) {
     const disposedGeos = new Set<THREE.BufferGeometry>();
     const disposedMats = new Set<THREE.Material>();
     group.traverse((obj) => {
       if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments) {
-        if (obj.geometry && !disposedGeos.has(obj.geometry)) {
+        if (!keepGeometries && obj.geometry && !disposedGeos.has(obj.geometry)) {
           obj.geometry.dispose();
           disposedGeos.add(obj.geometry);
         }
@@ -401,10 +558,6 @@ export class HumanSceneController {
     });
   }
 
-  /**
-   * Builds a tangent-aligned elongated luminous droplet stream (capsule streaks)
-   * for velvety hemodynamic blood flow & neural action-potential waves.
-   */
   private buildFlowBundle(
     curves: THREE.CatmullRomCurve3[],
     particlesPerCurve: number,
@@ -423,11 +576,12 @@ export class HumanSceneController {
       roughness: 0.16,
       metalness: 0.04,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.86,
       depthWrite: false,
     });
     const mesh = new THREE.InstancedMesh(geo, mat, total);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.userData.skipAoPass = true;
     mesh.raycast = () => {};
 
     const particles: FlowParticleSpec[] = [];
@@ -445,10 +599,10 @@ export class HumanSceneController {
     return { mesh, curves, particles, baseRadius: radius };
   }
 
-  private rebuildHumanModel(gender: Gender) {
+  private clearActiveHumanModel() {
     if (this.humanRoot) {
       this.scene.remove(this.humanRoot);
-      this.disposeGroupResources(this.humanRoot);
+      this.disposeGroupResources(this.humanRoot, this.isGlbActive);
       this.humanRoot = null;
     }
     if (this.flowGroup) {
@@ -460,13 +614,362 @@ export class HumanSceneController {
       this.pulmonaryFlow = null;
       this.nerveFlow = null;
     }
-
     this.systemGroups.clear();
     this.partMeshes.clear();
+    this.partCenters.clear();
     this.animatedTargets = {};
+  }
+
+  private buildPhysiologicalFlows(gender: Gender, scaleY = 1, offsetZ = 0) {
+    const props = getGenderProportions(gender);
+    const sx = props.shoulderHalfW * (gender === 'female' ? 0.95 : 0.92);
+    const tx = props.thighSpacing;
+
+    const pt = (x: number, y: number, z: number) =>
+      new THREE.Vector3(x, y * scaleY, z + offsetZ);
+
+    const arteries: THREE.CatmullRomCurve3[] = [
+      // Aorta
+      new THREE.CatmullRomCurve3([
+        pt(0.016, 1.32, 0.020),
+        pt(0.008, 1.37, 0.012),
+        pt(0.012, 1.36, -0.012),
+        pt(0.008, 1.24, -0.022),
+        pt(0.004, 0.99, -0.016),
+      ]),
+    ];
+    const veins: THREE.CatmullRomCurve3[] = [
+      // IVC -> Right Atrium
+      new THREE.CatmullRomCurve3([
+        pt(-0.016, 0.98, -0.014),
+        pt(-0.018, 1.15, -0.014),
+        pt(-0.016, 1.29, 0.008),
+      ]),
+    ];
+    const pulmonary: THREE.CatmullRomCurve3[] = [
+      new THREE.CatmullRomCurve3([
+        pt(0.018, 1.34, 0.018),
+        pt(-0.022, 1.34, 0.008),
+        pt(-0.064, 1.32, 0.002),
+      ]),
+      new THREE.CatmullRomCurve3([
+        pt(0.022, 1.34, 0.018),
+        pt(0.064, 1.33, 0.002),
+      ]),
+    ];
+    const nerves: THREE.CatmullRomCurve3[] = [
+      new THREE.CatmullRomCurve3([
+        pt(0, 1.58, -0.030),
+        pt(0, 1.36, -0.056),
+        pt(0, 1.14, -0.052),
+        pt(0, 0.96, -0.044),
+      ]),
+    ];
+
+    for (const sign of [-1, 1] as const) {
+      // Carotid & Jugular
+      arteries.push(
+        new THREE.CatmullRomCurve3([
+          pt(sign * 0.012, 1.38, 0.004),
+          pt(sign * 0.024, 1.48, 0.002),
+          pt(sign * 0.026, 1.58, -0.002),
+        ]),
+      );
+      veins.push(
+        new THREE.CatmullRomCurve3([
+          pt(sign * 0.032, 1.58, -0.004),
+          pt(sign * 0.030, 1.47, 0.004),
+          pt(-0.020, 1.39, 0.008),
+        ]),
+      );
+      // Arm vessels
+      arteries.push(
+        new THREE.CatmullRomCurve3([
+          pt(sign * 0.018, 1.37, -0.004),
+          pt(sign * (sx * 0.65), 1.39, -0.008),
+          pt(sign * (sx + 0.014), 1.33, -0.014),
+          pt(sign * (sx + 0.042), 1.14, -0.018),
+          pt(sign * (sx + 0.068), 0.92, 0.002),
+        ]),
+      );
+      veins.push(
+        new THREE.CatmullRomCurve3([
+          pt(sign * (sx + 0.072), 0.92, 0.006),
+          pt(sign * (sx + 0.048), 1.14, -0.014),
+          pt(sign * (sx + 0.020), 1.33, -0.010),
+          pt(sign * (sx * 0.62), 1.38, -0.002),
+          pt(-0.020, 1.38, 0.006),
+        ]),
+      );
+      // Leg vessels
+      arteries.push(
+        new THREE.CatmullRomCurve3([
+          pt(0.004, 0.99, -0.016),
+          pt(sign * 0.056, 0.90, -0.006),
+          pt(sign * (tx * 0.92), 0.78, -0.004),
+          pt(sign * (tx * 0.92), 0.46, -0.018),
+          pt(sign * (tx * 0.94), 0.12, -0.016),
+        ]),
+      );
+      veins.push(
+        new THREE.CatmullRomCurve3([
+          pt(sign * (tx * 0.88), 0.12, -0.012),
+          pt(sign * (tx * 0.86), 0.46, -0.014),
+          pt(sign * (tx * 0.84), 0.78, 0.000),
+          pt(sign * 0.048, 0.89, -0.002),
+          pt(-0.016, 0.98, -0.014),
+        ]),
+      );
+    }
+
+    const flows = new THREE.Group();
+    flows.name = 'physiological_flows';
+    flows.userData.skipAoPass = true;
+
+    this.arterialFlow = this.buildFlowBundle(arteries, 8, '#FF7589', '#E11D48', 0.003, 0.010);
+    this.venousFlow = this.buildFlowBundle(veins, 7, '#6EC1FF', '#1D6FB8', 0.0028, 0.009);
+    this.pulmonaryFlow = this.buildFlowBundle(pulmonary, 5, '#B48CFF', '#7C3AED', 0.0026, 0.008);
+    this.nerveFlow = this.buildFlowBundle(nerves, 10, '#FFF3AE', '#F59E0B', 0.0026, 0.013);
+
+    if (this.arterialFlow) flows.add(this.arterialFlow.mesh);
+    if (this.venousFlow) flows.add(this.venousFlow.mesh);
+    if (this.pulmonaryFlow) flows.add(this.pulmonaryFlow.mesh);
+    if (this.nerveFlow) flows.add(this.nerveFlow.mesh);
+
+    this.flowGroup = flows;
+    this.scene.add(flows);
+  }
+
+  private registerMaterialBaseline(mat: THREE.Material) {
+    if (this.materialBaselines.has(mat)) return;
+    const std = mat as THREE.MeshStandardMaterial;
+    this.materialBaselines.set(mat, {
+      emissive: std.emissive ? std.emissive.clone() : new THREE.Color('#000000'),
+      emissiveIntensity: std.emissiveIntensity ?? 0,
+      baseOpacity: mat.opacity,
+      baseTransparent: mat.transparent,
+      baseDepthWrite: mat.depthWrite,
+    });
+  }
+
+  /**
+   * Loads the real medically-derived 1M-triangle BodyParts3D + HuBMAP GLB model for `gender`
+   * asynchronously, upgrading every structure with world-space box UVs and layer-specific PBR
+   * MeshPhysicalMaterials. Falls back gracefully to the procedural model if unavailable.
+   */
+  private loadHumanModel(gender: Gender) {
+    this.currentBuiltGender = gender;
+    const myVersion = ++this.loadVersion;
+
+    const cachedTemplate = glbTemplateCache.get(gender);
+    if (cachedTemplate) {
+      this.mountGlbAnatomy(gender, cachedTemplate);
+      this.callbacks.onLoadingProgress?.(null);
+      return;
+    }
+
+    // Show immediate fallback while streaming the 7.5 MB medical GLB on first load
+    this.buildProceduralFallback(gender);
+    this.callbacks.onLoadingProgress?.(6);
+
+    const modelUrl = `/models/anatomy-${gender}.glb`;
+
+    void (async () => {
+      try {
+        await MeshoptDecoder.ready;
+        const loader = new GLTFLoader();
+        loader.setMeshoptDecoder(MeshoptDecoder);
+
+        const gltf = await new Promise<{ scene: THREE.Group }>((resolve, reject) => {
+          loader.load(
+            modelUrl,
+            (loaded) => resolve(loaded),
+            (evt) => {
+              if (this.disposed || myVersion !== this.loadVersion) return;
+              if (evt.lengthComputable && evt.total > 0) {
+                const pct = Math.max(8, Math.min(92, Math.round((evt.loaded / evt.total) * 90)));
+                this.callbacks.onLoadingProgress?.(pct);
+              }
+            },
+            (err) => reject(err),
+          );
+        });
+
+        if (this.disposed || myVersion !== this.loadVersion) return;
+        this.callbacks.onLoadingProgress?.(95);
+
+        // Generate seamless world-space box UVs once on the cached template geometries
+        gltf.scene.updateMatrixWorld(true);
+        gltf.scene.traverse((obj) => {
+          if (obj instanceof THREE.Mesh && obj.geometry instanceof THREE.BufferGeometry) {
+            const glbKey = resolveGlbNodeKey(obj.name, obj.parent?.name);
+            const mapping = glbKey ? GLB_NODE_MAP[glbKey] : undefined;
+            if (!obj.geometry.getAttribute('uv')) {
+              generateWorldBoxUVs(obj.geometry, obj.matrixWorld, mapping?.uvTilesPerMeter ?? 6);
+            }
+          }
+        });
+
+        glbTemplateCache.set(gender, gltf.scene);
+
+        if (this.disposed || myVersion !== this.loadVersion) return;
+        this.mountGlbAnatomy(gender, gltf.scene);
+        this.applyState(this.state, true);
+        this.callbacks.onLoadingProgress?.(null);
+      } catch {
+        // Keep the procedural fallback active if offline without cached GLB
+        if (!this.disposed && myVersion === this.loadVersion) {
+          this.callbacks.onLoadingProgress?.(null);
+        }
+      }
+    })();
+  }
+
+  private mountGlbAnatomy(gender: Gender, template: THREE.Group) {
+    this.clearActiveHumanModel();
+    this.isGlbActive = true;
 
     const root = new THREE.Group();
-    root.name = `human_${gender}`;
+    root.name = `human_glb_${gender}`;
+
+    for (const sysId of ALL_SYSTEM_IDS) {
+      const group = new THREE.Group();
+      group.name = `system_${sysId}`;
+      this.systemGroups.set(sysId, group);
+      root.add(group);
+    }
+
+    // Clone scene graph while reusing the cached quantized BufferGeometries (zero RAM duplication)
+    const cloned = template.clone(true);
+    cloned.updateMatrixWorld(true);
+
+    const meshList: THREE.Mesh[] = [];
+    cloned.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        meshList.push(obj);
+      }
+    });
+
+    const rawNodesByName = new Map<string, THREE.Mesh>();
+    const partBoxes = new Map<string, THREE.Box3>();
+    const tempBox = new THREE.Box3();
+
+    for (const mesh of meshList) {
+      const nodeName = resolveGlbNodeKey(mesh.name, mesh.parent?.name);
+      if (!nodeName) continue;
+      const mapping = GLB_NODE_MAP[nodeName];
+      if (!mapping) continue;
+
+      rawNodesByName.set(nodeName, mesh);
+
+      const mat = createAnatomicalMaterial(
+        mapping.preset,
+        this.textures,
+        this.state.skinOpacity,
+        this.state.muscleOpacity,
+      );
+      this.registerMaterialBaseline(mat);
+      mesh.material = mat;
+      mesh.castShadow = mapping.systemId !== 'integumentary';
+      mesh.receiveShadow = true;
+      if (mapping.systemId === 'integumentary') {
+        mesh.renderOrder = 4;
+      }
+
+      mesh.userData.partId = mapping.partId;
+      mesh.userData.systemId = mapping.systemId;
+      mesh.userData.glbKey = nodeName;
+      mesh.userData.isAnteriorTorsoWall = Boolean(mapping.isAnteriorTorsoWall);
+      mesh.userData.isCranialVault = Boolean(mapping.isCranialVault);
+
+      const sysGroup = this.systemGroups.get(mapping.systemId)!;
+      sysGroup.attach(mesh);
+
+      const list = this.partMeshes.get(mapping.partId) ?? [];
+      list.push(mesh);
+      this.partMeshes.set(mapping.partId, list);
+
+      tempBox.setFromObject(mesh);
+      const existingBox = partBoxes.get(mapping.partId);
+      if (existingBox) {
+        existingBox.union(tempBox);
+      } else {
+        partBoxes.set(mapping.partId, tempBox.clone());
+      }
+    }
+
+    // Store true 3D centers for every real medical part
+    for (const [partId, box] of partBoxes.entries()) {
+      const center = new THREE.Vector3();
+      box.getCenter(center);
+      this.partCenters.set(partId, center);
+    }
+
+    const skinMesh = rawNodesByName.get('skin');
+    if (skinMesh) {
+      const skinBox = new THREE.Box3().setFromObject(skinMesh);
+      this.activeModelHeight = Math.max(1.4, skinBox.max.y - skinBox.min.y);
+      this.partCenters.set('skin_head_neck', new THREE.Vector3(0, this.activeModelHeight * 0.90, 0.04));
+      this.partCenters.set('skin_torso', new THREE.Vector3(0, this.activeModelHeight * 0.68, 0.06));
+      this.partCenters.set('skin_limbs', new THREE.Vector3(0.22, this.activeModelHeight * 0.50, 0.02));
+    } else {
+      this.activeModelHeight = gender === 'female' ? 1.62 : 1.72;
+    }
+
+    // Assemble anatomically pivoted animation targets directly on the REAL medical meshes!
+    const heartMesh = rawNodesByName.get('heart');
+    const coronaryMesh = rawNodesByName.get('coronary_arteries');
+    if (heartMesh) {
+      const heartPivot = new THREE.Group();
+      heartPivot.name = 'glb_heart_pivot';
+      heartPivot.position.copy(heartMesh.position);
+      const cardioGroup = this.systemGroups.get('cardiovascular')!;
+      cardioGroup.add(heartPivot);
+      heartPivot.attach(heartMesh);
+      if (coronaryMesh) heartPivot.attach(coronaryMesh);
+      this.animatedTargets.heart = recordTarget(heartPivot);
+    }
+
+    const ribsL = rawNodesByName.get('ribs_l');
+    const ribsR = rawNodesByName.get('ribs_r');
+    const sternum = rawNodesByName.get('sternum');
+    if (ribsL || ribsR) {
+      const ribPivot = new THREE.Group();
+      ribPivot.name = 'glb_ribcage_pivot';
+      const pivotY = sternum ? sternum.position.y : this.activeModelHeight * 0.74;
+      ribPivot.position.set(0, pivotY, -0.04);
+      const skelGroup = this.systemGroups.get('skeletal')!;
+      skelGroup.add(ribPivot);
+      if (ribsL) ribPivot.attach(ribsL);
+      if (ribsR) ribPivot.attach(ribsR);
+      this.animatedTargets.ribcage = recordTarget(ribPivot);
+    }
+
+    this.animatedTargets.sternum = recordTarget(sternum);
+    this.animatedTargets.aorticArch = recordTarget(rawNodesByName.get('aorta'));
+    this.animatedTargets.rightLung = recordTarget(rawNodesByName.get('lung_r'));
+    this.animatedTargets.leftLung = recordTarget(rawNodesByName.get('lung_l'));
+    this.animatedTargets.diaphragm = recordTarget(rawNodesByName.get('diaphragm'));
+    this.animatedTargets.liver = recordTarget(rawNodesByName.get('liver'));
+    this.animatedTargets.stomach = recordTarget(rawNodesByName.get('stomach'));
+    this.animatedTargets.smallIntestine = recordTarget(rawNodesByName.get('small_intestine'));
+    this.animatedTargets.largeIntestine = recordTarget(rawNodesByName.get('colon'));
+    this.animatedTargets.glbSkin = recordTarget(skinMesh);
+
+    this.humanRoot = root;
+    this.scene.add(root);
+
+    const heightScale = this.activeModelHeight / 1.72;
+    this.buildPhysiologicalFlows(gender, heightScale, -0.008);
+  }
+
+  private buildProceduralFallback(gender: Gender) {
+    this.clearActiveHumanModel();
+    this.isGlbActive = false;
+    this.activeModelHeight = 1.76;
+
+    const root = new THREE.Group();
+    root.name = `human_fallback_${gender}`;
     const props = getGenderProportions(gender);
 
     const skin = buildSkinSystem(props, this.state.skinOpacity, this.textures);
@@ -498,70 +1001,22 @@ export class HumanSceneController {
     const skinAnim = skin.userData.animTargets as SkinAnimTargets | undefined;
 
     this.animatedTargets = {
-      heart: organs.animatedTargets.heart,
-      heartVentricles: organs.animatedTargets.heartVentricles,
-      heartAtria: organs.animatedTargets.heartAtria,
-      aorticArch: organs.animatedTargets.aorticArch,
-      rightLung: organs.animatedTargets.rightLung,
-      leftLung: organs.animatedTargets.leftLung,
-      liver: organs.animatedTargets.liver,
-      liverBaseY: organs.animatedTargets.liver.position.y,
-      stomach: organs.animatedTargets.stomach,
-      stomachBaseY: organs.animatedTargets.stomach.position.y,
-      smallIntestine: organs.animatedTargets.smallIntestine,
-      smallIntestineBaseY: organs.animatedTargets.smallIntestine.position.y,
-      largeIntestine: organs.animatedTargets.largeIntestine,
-      largeIntestineBaseY: organs.animatedTargets.largeIntestine.position.y,
-      diaphragm: diaphragmObj,
-      ribcage: ribcageObj,
-      sternum: sternumObj,
+      heart: recordTarget(organs.animatedTargets.heart),
+      heartVentricles: recordTarget(organs.animatedTargets.heartVentricles),
+      heartAtria: recordTarget(organs.animatedTargets.heartAtria),
+      aorticArch: recordTarget(organs.animatedTargets.aorticArch),
+      rightLung: recordTarget(organs.animatedTargets.rightLung),
+      leftLung: recordTarget(organs.animatedTargets.leftLung),
+      liver: recordTarget(organs.animatedTargets.liver),
+      stomach: recordTarget(organs.animatedTargets.stomach),
+      smallIntestine: recordTarget(organs.animatedTargets.smallIntestine),
+      largeIntestine: recordTarget(organs.animatedTargets.largeIntestine),
+      diaphragm: recordTarget(diaphragmObj),
+      ribcage: recordTarget(ribcageObj),
+      sternum: recordTarget(sternumObj),
       skin: skinAnim,
     };
 
-    // Build silky streamlined blood flow & bio-electric nerve impulse bundles
-    const flows = new THREE.Group();
-    flows.name = 'physiological_flows';
-    this.arterialFlow = this.buildFlowBundle(
-      organs.flowCurves.arteries,
-      9,
-      '#FF7589',
-      '#E11D48',
-      0.0034,
-      0.011,
-    );
-    this.venousFlow = this.buildFlowBundle(
-      organs.flowCurves.veins,
-      8,
-      '#6EC1FF',
-      '#1D6FB8',
-      0.0031,
-      0.010,
-    );
-    this.pulmonaryFlow = this.buildFlowBundle(
-      organs.flowCurves.pulmonary,
-      5,
-      '#B48CFF',
-      '#7C3AED',
-      0.0028,
-      0.008,
-    );
-    this.nerveFlow = this.buildFlowBundle(
-      organs.flowCurves.nerves,
-      8,
-      '#FFF3AE',
-      '#F59E0B',
-      0.0028,
-      0.014,
-    );
-
-    if (this.arterialFlow) flows.add(this.arterialFlow.mesh);
-    if (this.venousFlow) flows.add(this.venousFlow.mesh);
-    if (this.pulmonaryFlow) flows.add(this.pulmonaryFlow.mesh);
-    if (this.nerveFlow) flows.add(this.nerveFlow.mesh);
-    this.flowGroup = flows;
-    this.scene.add(flows);
-
-    // Clone materials keyed by (partId + skinDetail) so translucent detail fades & highlights stay isolated!
     const partMaterialCache = new Map<string, Map<THREE.Material, THREE.Material>>();
     root.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
@@ -580,14 +1035,7 @@ export class HumanSceneController {
       if (!cloned) {
         cloned = origMat.clone();
         matMap.set(origMat, cloned);
-        const std = cloned as THREE.MeshStandardMaterial;
-        this.materialBaselines.set(cloned, {
-          emissive: std.emissive ? std.emissive.clone() : new THREE.Color('#000000'),
-          emissiveIntensity: std.emissiveIntensity ?? 0,
-          baseOpacity: cloned.opacity,
-          baseTransparent: cloned.transparent,
-          baseDepthWrite: cloned.depthWrite,
-        });
+        this.registerMaterialBaseline(cloned);
       }
       obj.material = cloned;
 
@@ -609,12 +1057,14 @@ export class HumanSceneController {
     }
 
     this.humanRoot = root;
-    this.currentBuiltGender = gender;
     this.scene.add(root);
+    this.buildPhysiologicalFlows(gender, 1, 0);
   }
 
   public applyState(nextState: SceneVisualState, immediate = false) {
     const genderChanged = this.currentBuiltGender !== nextState.gender;
+    const themeChanged = this.currentTheme !== nextState.theme;
+
     this.state = {
       ...nextState,
       visibility: { ...nextState.visibility },
@@ -622,7 +1072,20 @@ export class HumanSceneController {
     };
 
     if (genderChanged) {
-      this.rebuildHumanModel(nextState.gender);
+      this.loadHumanModel(nextState.gender);
+    }
+
+    if (themeChanged) {
+      this.currentTheme = nextState.theme;
+      const nextBackdrop = createStudioBackdropTexture(nextState.theme);
+      this.backdropTexture.dispose();
+      this.backdropTexture = nextBackdrop;
+      this.scene.background = nextBackdrop;
+
+      const nextEnv = createStudioHdriEnvironment(this.renderer, nextState.theme);
+      this.envRenderTarget.dispose();
+      this.envRenderTarget = nextEnv;
+      this.scene.environment = nextEnv.texture;
     }
 
     const discMat = this.floorDisc.material as THREE.MeshBasicMaterial;
@@ -639,8 +1102,8 @@ export class HumanSceneController {
       innerMat.color.set('#334155');
       innerMat.opacity = 0.35;
       tickMat.color.set('#64748B');
-      shadowMat.opacity = 0.35;
-      this.scene.environmentIntensity = 0.54;
+      shadowMat.opacity = 0.36;
+      this.scene.environmentIntensity = 0.78;
     } else {
       discMat.color.set('#DFD9CC');
       discMat.opacity = 0.3;
@@ -650,7 +1113,7 @@ export class HumanSceneController {
       innerMat.opacity = 0.28;
       tickMat.color.set('#968D80');
       shadowMat.opacity = 0.14;
-      this.scene.environmentIntensity = 0.62;
+      this.scene.environmentIntensity = 0.84;
     }
 
     for (const [sysId, group] of this.systemGroups.entries()) {
@@ -720,14 +1183,22 @@ export class HumanSceneController {
     const dampLambda = 11;
     const snap = delta <= 0;
 
-    // Avoid mutating the same shared cloned material multiple times in one frame
     const visitedMats = new Set<THREE.Material>();
 
     for (const [partId, meshes] of this.partMeshes.entries()) {
-      const isSelected = partId === selectedPartId;
+      const isSkinPartSelected =
+        partId === 'skin_torso' &&
+        (selectedPartId === 'skin_head_neck' ||
+          selectedPartId === 'skin_torso' ||
+          selectedPartId === 'skin_limbs');
+      const isSelected = partId === selectedPartId || (this.isGlbActive && isSkinPartSelected);
       const isSymptomHit = highlightedSet.has(partId);
       const isHovered = partId === this.hoveredPartId;
-      const isIsolatedTarget = isolatedPartId === partId;
+      const isIsolatedTarget =
+        isolatedPartId === partId ||
+        (this.isGlbActive &&
+          partId === 'skin_torso' &&
+          (isolatedPartId === 'skin_head_neck' || isolatedPartId === 'skin_limbs'));
       const isDimmedByIsolation = isolatedPartId !== null && !isIsolatedTarget;
 
       for (const mesh of meshes) {
@@ -737,13 +1208,17 @@ export class HumanSceneController {
 
         const sysId = mesh.userData.systemId as SystemId;
         const isSkinDetail = Boolean(mesh.userData.isSkinDetail);
+        const isAnteriorTorsoWall =
+          Boolean(mesh.userData.isAnteriorTorsoWall) ||
+          partId === 'pectorals' ||
+          partId === 'rectus_abdominis';
+        const isCranialVault = Boolean(mesh.userData.isCranialVault) || partId === 'cranium';
         const base = this.materialBaselines.get(mat);
         if (!base) continue;
 
         let targetOpacity = base.baseOpacity;
         if (sysId === 'integumentary') {
           const shellTarget = hasSymptomFocus ? Math.min(skinOpacity, 0.14) : skinOpacity;
-          // Hair, eyebrows, lips, lashes & navel fade out cleanly in translucent views so skull & organs stay crisp!
           targetOpacity = isSkinDetail
             ? Math.pow(Math.max(0, shellTarget), 2.8)
             : shellTarget;
@@ -753,32 +1228,27 @@ export class HumanSceneController {
               ? 0.42
               : base.baseOpacity;
         } else if (sysId === 'muscular' && partId !== 'diaphragm') {
-          // In Full Body cutaway views where internal organs are active, make anterior torso wall
-          // (pectorals, abs) softly translucent so lungs, heart, liver & intestines shine through like Ref Image 1!
-          const isAnteriorTorsoWall =
-            partId === 'pectorals' || partId === 'rectus_abdominis';
           if (hasSymptomFocus && !isSymptomHit && !isSelected) {
-            targetOpacity = Math.min(muscleOpacity, 0.16);
+            targetOpacity = Math.min(muscleOpacity, 0.15);
           } else if (isAnteriorTorsoWall && hasVisibleViscera && !isSelected && muscleOpacity < 0.85) {
-            targetOpacity = Math.min(muscleOpacity * 0.28, 0.18);
+            targetOpacity = Math.min(muscleOpacity * 0.22, 0.15);
           } else {
             targetOpacity = muscleOpacity;
           }
-        } else if (partId === 'cranium' && hasVisibleBrain && !isSelected && !isSymptomHit) {
-          // Gently reveal the 3D convoluted cerebral cortex inside the cranial vault when Nervous system is active!
-          targetOpacity = 0.42;
+        } else if (isCranialVault && hasVisibleBrain && !isSelected && !isSymptomHit) {
+          targetOpacity = 0.36;
         } else if (partId === 'eyes_optic' && skinOpacity < 0.65 && !isSelected && !isSymptomHit) {
           targetOpacity = 0.58;
         }
 
         if (isDimmedByIsolation) {
-          targetOpacity = Math.min(targetOpacity, 0.08);
+          targetOpacity = Math.min(targetOpacity, 0.06);
         } else if (isSelected || isSymptomHit) {
           if (sysId === 'integumentary') {
             const boost = Math.max(skinOpacity, 0.56);
             targetOpacity = isSkinDetail ? Math.pow(boost, 2.2) : boost;
           } else {
-            targetOpacity = Math.max(targetOpacity, base.baseOpacity);
+            targetOpacity = Math.max(targetOpacity, 0.96);
           }
         }
 
@@ -793,13 +1263,13 @@ export class HumanSceneController {
         let targetEmissiveIntensity = base.emissiveIntensity;
         if (isSelected) {
           this.tempColor.set('#1E6B52');
-          targetEmissiveIntensity = 0.26 + pulse * 0.18;
+          targetEmissiveIntensity = 0.28 + pulse * 0.18;
         } else if (isSymptomHit) {
           this.tempColor.set('#E11D48');
-          targetEmissiveIntensity = 0.28 + pulse * 0.24;
+          targetEmissiveIntensity = 0.30 + pulse * 0.24;
         } else if (isHovered && !isDimmedByIsolation) {
           this.tempColor.set('#38BDF8');
-          targetEmissiveIntensity = 0.18;
+          targetEmissiveIntensity = 0.20;
         } else {
           this.tempColor.copy(base.emissive);
         }
@@ -821,11 +1291,12 @@ export class HumanSceneController {
   }
 
   public focusOnPoint(target: Vec3Tuple, offset: Vec3Tuple, duration = 0.62) {
-    const endTarget = new THREE.Vector3(target[0], target[1], target[2]);
+    const heightScale = this.isGlbActive ? this.activeModelHeight / 1.76 : 1;
+    const endTarget = new THREE.Vector3(target[0], target[1] * heightScale, target[2]);
     const endPos = new THREE.Vector3(
-      target[0] + offset[0],
-      target[1] + offset[1],
-      target[2] + offset[2],
+      endTarget.x + offset[0],
+      endTarget.y + offset[1],
+      endTarget.z + offset[2],
     );
     this.cameraTransition = {
       startPos: this.camera.position.clone(),
@@ -837,26 +1308,54 @@ export class HumanSceneController {
     };
   }
 
-  public setCameraView(view: CameraViewId) {
-    const target: Vec3Tuple = [0, 0.85, 0];
-    switch (view) {
-      case 'front':
-        this.focusOnPoint(target, [0, 0.05, 3.16]);
-        break;
-      case 'back':
-        this.focusOnPoint(target, [0, 0.05, -3.16]);
-        break;
-      case 'left':
-        this.focusOnPoint(target, [3.16, 0.05, 0]);
-        break;
-      case 'right':
-        this.focusOnPoint(target, [-3.16, 0.05, 0]);
-        break;
-      case 'reset':
-      default:
-        this.focusOnPoint(target, [0, 0.05, 3.16]);
-        break;
+  public focusOnPart(partId: string, fallbackTarget: Vec3Tuple, offset: Vec3Tuple) {
+    const realCenter = this.partCenters.get(partId);
+    if (realCenter) {
+      const endTarget = realCenter.clone();
+      const endPos = new THREE.Vector3(
+        endTarget.x + offset[0],
+        endTarget.y + offset[1],
+        endTarget.z + offset[2],
+      );
+      this.cameraTransition = {
+        startPos: this.camera.position.clone(),
+        endPos,
+        startTarget: this.controls.target.clone(),
+        endTarget,
+        elapsed: 0,
+        duration: 0.62,
+      };
+      return;
     }
+    this.focusOnPoint(fallbackTarget, offset);
+  }
+
+  public setCameraView(view: CameraViewId) {
+    const midY = this.activeModelHeight * 0.49;
+    const target: Vec3Tuple = [0, midY, 0];
+    const dist = this.activeModelHeight * 1.78;
+    const endTarget = new THREE.Vector3(...target);
+    const offset: Vec3Tuple =
+      view === 'back'
+        ? [0, 0.04, -dist]
+        : view === 'left'
+          ? [dist, 0.04, 0]
+          : view === 'right'
+            ? [-dist, 0.04, 0]
+            : [0, 0.04, dist];
+
+    this.cameraTransition = {
+      startPos: this.camera.position.clone(),
+      endPos: new THREE.Vector3(
+        endTarget.x + offset[0],
+        endTarget.y + offset[1],
+        endTarget.z + offset[2],
+      ),
+      startTarget: this.controls.target.clone(),
+      endTarget,
+      elapsed: 0,
+      duration: 0.62,
+    };
   }
 
   private pickPartAtEvent(event: PointerEvent): string | null {
@@ -880,9 +1379,13 @@ export class HumanSceneController {
     let fallbackSkinPart: string | null = null;
 
     for (const hit of hits) {
-      const partId = hit.object.userData.partId as string | undefined;
+      let partId = hit.object.userData.partId as string | undefined;
       const sysId = hit.object.userData.systemId as SystemId | undefined;
       if (!partId || !sysId) continue;
+
+      if (this.isGlbActive && sysId === 'integumentary') {
+        partId = resolveSkinRegionFromHit(hit.point, this.activeModelHeight);
+      }
 
       if (this.state.isolatedPartId && partId !== this.state.isolatedPartId) {
         continue;
@@ -947,8 +1450,17 @@ export class HumanSceneController {
       return;
     }
 
-    const world = new THREE.Vector3(...part.calloutAnchor);
-    const projected = world.clone().project(this.camera);
+    const realCenter = this.partCenters.get(focusPartId);
+    const heightScale = this.isGlbActive ? this.activeModelHeight / 1.76 : 1;
+    const world = realCenter
+      ? realCenter.clone()
+      : new THREE.Vector3(
+          part.calloutAnchor[0],
+          part.calloutAnchor[1] * heightScale,
+          part.calloutAnchor[2],
+        );
+
+    const projected = world.project(this.camera);
     const width = this.container.clientWidth;
     const height = this.container.clientHeight;
     const visible =
@@ -970,10 +1482,6 @@ export class HumanSceneController {
     });
   }
 
-  /**
-   * Updates tangent-aligned elongated flow droplets along each vascular/nerve spline
-   * using phase-integrated positions and smoothstep endpoint fade (zero snapping or popping!).
-   */
   private updateFlowBundle(
     bundle: FlowSystemBundle | null,
     accumulatedPhase: number,
@@ -983,7 +1491,7 @@ export class HumanSceneController {
     if (!bundle || !bundle.mesh.visible) return;
     const { mesh, curves, particles } = bundle;
     const mat = mesh.material as THREE.MeshStandardMaterial;
-    mat.opacity = 0.88 * blend;
+    mat.opacity = 0.86 * blend;
 
     for (let i = 0; i < particles.length; i += 1) {
       const p = particles[i];
@@ -994,7 +1502,6 @@ export class HumanSceneController {
       curve.getTangentAt(t, this.tempTangent).normalize();
       this.tempQuat.setFromUnitVectors(UP_AXIS, this.tempTangent);
 
-      // Silky cubic fade-in & fade-out at vessel ends
       const endFade = smoothstep(0, 0.12, t) * smoothstep(1, 0.88, t);
       const radial = p.radiusScale * (0.45 + 0.58 * endFade) * (1 + pulseBoost * 0.28) * blend;
       const stretch = radial * (1 + pulseBoost * 0.36);
@@ -1006,6 +1513,11 @@ export class HumanSceneController {
       mesh.setMatrixAt(i, this.tempDummy.matrix);
     }
     mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  private applyRelativeScale(rec: AnimTargetRecord | undefined, sx: number, sy: number, sz: number) {
+    if (!rec) return;
+    rec.obj.scale.set(rec.baseScale.x * sx, rec.baseScale.y * sy, rec.baseScale.z * sz);
   }
 
   private animate = () => {
@@ -1040,8 +1552,18 @@ export class HumanSceneController {
     const isActiveMode = this.state.physiologyMode === 'active';
 
     this.livingBlend = THREE.MathUtils.damp(this.livingBlend, shouldAnimate ? 1 : 0, 4.5, delta);
-    this.smoothHeartHz = THREE.MathUtils.damp(this.smoothHeartHz, isActiveMode ? 1.97 : 1.2, 2.4, delta);
-    this.smoothRespHz = THREE.MathUtils.damp(this.smoothRespHz, isActiveMode ? 0.40 : 0.233, 2.0, delta);
+    this.smoothHeartHz = THREE.MathUtils.damp(
+      this.smoothHeartHz,
+      isActiveMode ? 1.97 : 1.2,
+      2.4,
+      delta,
+    );
+    this.smoothRespHz = THREE.MathUtils.damp(
+      this.smoothRespHz,
+      isActiveMode ? 0.40 : 0.233,
+      2.0,
+      delta,
+    );
     this.smoothBreathDepth = THREE.MathUtils.damp(
       this.smoothBreathDepth,
       isActiveMode ? 1.45 : 1.0,
@@ -1065,7 +1587,6 @@ export class HumanSceneController {
     this.syncFlowVisibility();
 
     if (b > 0.001) {
-      // Advance continuous phases (zero discontinuities!)
       this.heartPhase = (this.heartPhase + delta * this.smoothHeartHz * b) % 1000;
       this.respPhase = (this.respPhase + delta * this.smoothRespHz * b) % 1000;
       this.digestPhase += delta * (isActiveMode ? 1.15 : 0.78) * b;
@@ -1080,104 +1601,128 @@ export class HumanSceneController {
       const cardiacPulse = (systole + dicrotic) * b;
       const activeAmp = 0.85 + (this.smoothHeartHz - 1.2) * 0.45;
 
+      const hs = 1 + cardiacPulse * 0.042 * activeAmp;
+      this.applyRelativeScale(
+        this.animatedTargets.heart,
+        hs,
+        1 + cardiacPulse * 0.028 * activeAmp,
+        hs,
+      );
       if (this.animatedTargets.heart) {
-        const hs = 1 + cardiacPulse * 0.036 * activeAmp;
-        this.animatedTargets.heart.scale.set(hs, 1 + cardiacPulse * 0.024 * activeAmp, hs);
+        this.animatedTargets.heart.obj.rotation.z =
+          this.animatedTargets.heart.baseRot.z + systole * 0.018 * b;
       }
+
       if (this.animatedTargets.heartVentricles) {
-        // Ventricular torsional squeeze & subtle apex lift during systole
         const sq = systole * 0.048 * activeAmp * b;
-        this.animatedTargets.heartVentricles.scale.set(1 - sq, 1 - sq * 0.45, 1 - sq * 0.85);
-        this.animatedTargets.heartVentricles.rotation.z = systole * 0.026 * b;
-        this.animatedTargets.heartVentricles.rotation.y = -systole * 0.032 * b;
+        this.applyRelativeScale(this.animatedTargets.heartVentricles, 1 - sq, 1 - sq * 0.45, 1 - sq * 0.85);
+        this.animatedTargets.heartVentricles.obj.rotation.z =
+          this.animatedTargets.heartVentricles.baseRot.z + systole * 0.026 * b;
+        this.animatedTargets.heartVentricles.obj.rotation.y =
+          this.animatedTargets.heartVentricles.baseRot.y - systole * 0.032 * b;
       }
       if (this.animatedTargets.heartAtria) {
         const aq = atrialKick * 0.052 * activeAmp * b;
-        this.animatedTargets.heartAtria.scale.set(1 - aq, 1 - aq * 0.6, 1 - aq);
+        this.applyRelativeScale(this.animatedTargets.heartAtria, 1 - aq, 1 - aq * 0.6, 1 - aq);
       }
       if (this.animatedTargets.aorticArch) {
-        const aw = aorticWave * 0.038 * activeAmp * b;
-        this.animatedTargets.aorticArch.scale.set(1 + aw, 1 + aw * 0.5, 1 + aw);
+        const aw = aorticWave * 0.024 * activeAmp * b;
+        this.applyRelativeScale(this.animatedTargets.aorticArch, 1 + aw, 1 + aw * 0.35, 1 + aw);
       }
 
-      // --- B. Smooth Asymmetric Cascading Respiratory Cycle ---
+      // --- B. Asymmetric Cascading Respiratory Cycle ---
       const depth = this.smoothBreathDepth * b;
-      const diaphragmWave = evalBreathWave(this.respPhase + 0.045); // diaphragm leads!
+      const diaphragmWave = evalBreathWave(this.respPhase + 0.045);
       const breathWave = evalBreathWave(this.respPhase);
-      const ribWave = evalBreathWave(this.respPhase - 0.02); // chest wall follows smoothly!
+      const ribWave = evalBreathWave(this.respPhase - 0.02);
 
-      // Bilateral organic lung inflation
-      const lungX = 1 + breathWave * 0.044 * depth;
-      const lungY = 1 + breathWave * 0.028 * depth;
-      const lungZ = 1 + breathWave * 0.050 * depth;
-      this.animatedTargets.rightLung?.scale.set(lungX, lungY, lungZ);
-      this.animatedTargets.leftLung?.scale.set(lungX, lungY, lungZ);
+      const lungX = 1 + breathWave * 0.042 * depth;
+      const lungY = 1 + breathWave * 0.024 * depth;
+      const lungZ = 1 + breathWave * 0.048 * depth;
+      this.applyRelativeScale(this.animatedTargets.rightLung, lungX, lungY, lungZ);
+      this.applyRelativeScale(this.animatedTargets.leftLung, lungX, lungY, lungZ);
 
-      // Thoracic diaphragm descends & flattens ahead of peak inspiration
       if (this.animatedTargets.diaphragm) {
-        this.animatedTargets.diaphragm.position.y = -diaphragmWave * 0.015 * depth;
-        this.animatedTargets.diaphragm.scale.set(
-          1 + diaphragmWave * 0.024 * depth,
-          1 - diaphragmWave * 0.13 * depth,
-          1 + diaphragmWave * 0.024 * depth,
+        this.animatedTargets.diaphragm.obj.position.y =
+          this.animatedTargets.diaphragm.basePos.y - diaphragmWave * 0.013 * depth;
+        this.applyRelativeScale(
+          this.animatedTargets.diaphragm,
+          1 + diaphragmWave * 0.022 * depth,
+          1 - diaphragmWave * 0.11 * depth,
+          1 + diaphragmWave * 0.022 * depth,
         );
       }
 
-      // Ribcage bucket-handle & sternum pump-handle expansion
       if (this.animatedTargets.ribcage) {
-        this.animatedTargets.ribcage.scale.set(
-          1 + ribWave * 0.018 * depth,
-          1 + ribWave * 0.011 * depth,
-          1 + ribWave * 0.026 * depth,
+        this.applyRelativeScale(
+          this.animatedTargets.ribcage,
+          1 + ribWave * 0.016 * depth,
+          1 + ribWave * 0.009 * depth,
+          1 + ribWave * 0.022 * depth,
         );
-        this.animatedTargets.ribcage.rotation.x = -ribWave * 0.022 * depth;
+        this.animatedTargets.ribcage.obj.rotation.x =
+          this.animatedTargets.ribcage.baseRot.x - ribWave * 0.018 * depth;
       }
+
       if (this.animatedTargets.sternum) {
-        this.animatedTargets.sternum.position.y = ribWave * 0.004 * depth;
-        this.animatedTargets.sternum.position.z = ribWave * 0.005 * depth;
+        this.animatedTargets.sternum.obj.position.y =
+          this.animatedTargets.sternum.basePos.y + ribWave * 0.0035 * depth;
+        this.animatedTargets.sternum.obj.position.z =
+          this.animatedTargets.sternum.basePos.z + ribWave * 0.0045 * depth;
       }
 
-      // --- C. Smooth Living Visceral Coupling & Digestive Peristalsis ---
-      // Liver descends gently beneath right hemidiaphragm on each inhale!
-      if (this.animatedTargets.liver && this.animatedTargets.liverBaseY !== undefined) {
-        this.animatedTargets.liver.position.y =
-          this.animatedTargets.liverBaseY - diaphragmWave * 0.0075 * depth;
-        this.animatedTargets.liver.rotation.z = -diaphragmWave * 0.012 * depth;
+      // --- C. Living Visceral Coupling & Digestive Peristalsis ---
+      if (this.animatedTargets.liver) {
+        this.animatedTargets.liver.obj.position.y =
+          this.animatedTargets.liver.basePos.y - diaphragmWave * 0.0065 * depth;
+        this.animatedTargets.liver.obj.rotation.z =
+          this.animatedTargets.liver.baseRot.z - diaphragmWave * 0.010 * depth;
       }
 
-      // Stomach churning peristalsis + subtle diaphragmatic glide
-      if (this.animatedTargets.stomach && this.animatedTargets.stomachBaseY !== undefined) {
-        const p1 = Math.sin(this.digestPhase) * 0.018 * b;
-        const p2 = Math.cos(this.digestPhase * 0.72) * 0.014 * b;
-        this.animatedTargets.stomach.position.y =
-          this.animatedTargets.stomachBaseY - diaphragmWave * 0.005 * depth;
-        this.animatedTargets.stomach.scale.set(1 + p1, 1 - p1 * 0.5 + p2 * 0.4, 1 + p2);
-        this.animatedTargets.stomach.rotation.z = p2 * 0.9;
+      if (this.animatedTargets.stomach) {
+        const p1 = Math.sin(this.digestPhase) * 0.016 * b;
+        const p2 = Math.cos(this.digestPhase * 0.72) * 0.013 * b;
+        this.animatedTargets.stomach.obj.position.y =
+          this.animatedTargets.stomach.basePos.y - diaphragmWave * 0.0045 * depth;
+        this.applyRelativeScale(
+          this.animatedTargets.stomach,
+          1 + p1,
+          1 - p1 * 0.45 + p2 * 0.35,
+          1 + p2,
+        );
       }
 
-      // Small & large intestine living motility wave
-      if (
-        this.animatedTargets.smallIntestine &&
-        this.animatedTargets.smallIntestineBaseY !== undefined
-      ) {
-        const mot = Math.sin(this.digestPhase * 0.85 + 1.1) * 0.012 * b;
-        const mot2 = Math.cos(this.digestPhase * 0.62) * 0.010 * b;
-        this.animatedTargets.smallIntestine.position.y =
-          this.animatedTargets.smallIntestineBaseY - diaphragmWave * 0.0032 * depth;
-        this.animatedTargets.smallIntestine.scale.set(1 + mot, 1 - mot * 0.5, 1 + mot2);
+      if (this.animatedTargets.smallIntestine) {
+        const mot = Math.sin(this.digestPhase * 0.85 + 1.1) * 0.010 * b;
+        const mot2 = Math.cos(this.digestPhase * 0.62) * 0.008 * b;
+        this.animatedTargets.smallIntestine.obj.position.y =
+          this.animatedTargets.smallIntestine.basePos.y - diaphragmWave * 0.003 * depth;
+        this.applyRelativeScale(this.animatedTargets.smallIntestine, 1 + mot, 1 - mot * 0.4, 1 + mot2);
       }
 
-      if (
-        this.animatedTargets.largeIntestine &&
-        this.animatedTargets.largeIntestineBaseY !== undefined
-      ) {
-        const col = Math.sin(this.digestPhase * 0.58 + 2.4) * 0.008 * b;
-        this.animatedTargets.largeIntestine.position.y =
-          this.animatedTargets.largeIntestineBaseY - diaphragmWave * 0.003 * depth;
-        this.animatedTargets.largeIntestine.scale.set(1 + col, 1 - col * 0.35, 1 + col * 0.8);
+      if (this.animatedTargets.largeIntestine) {
+        const col = Math.sin(this.digestPhase * 0.58 + 2.4) * 0.007 * b;
+        this.animatedTargets.largeIntestine.obj.position.y =
+          this.animatedTargets.largeIntestine.basePos.y - diaphragmWave * 0.0028 * depth;
+        this.applyRelativeScale(
+          this.animatedTargets.largeIntestine,
+          1 + col,
+          1 - col * 0.3,
+          1 + col * 0.7,
+        );
       }
 
-      // --- D. Outer Body Breathing, Living Posture Micro-Sway & Asymmetric Blinking ---
+      // Subtle living torso breathing expansion on GLB skin shell
+      if (this.animatedTargets.glbSkin) {
+        this.applyRelativeScale(
+          this.animatedTargets.glbSkin,
+          1 + ribWave * 0.005 * depth,
+          1 + ribWave * 0.002 * depth,
+          1 + ribWave * 0.009 * depth,
+        );
+      }
+
+      // Procedural fallback skin micro-sway & blinking
       const skinAnim = this.animatedTargets.skin;
       if (skinAnim) {
         skinAnim.torsoGroup.scale.set(
@@ -1185,7 +1730,6 @@ export class HumanSceneController {
           1 + ribWave * 0.005 * depth,
           1 + ribWave * 0.020 * depth,
         );
-
         const at = this.ambientTime;
         skinAnim.headGroup.rotation.x =
           (ribWave - 0.5) * 0.016 * depth + Math.sin(at * 0.42) * 0.007 * b;
@@ -1196,7 +1740,6 @@ export class HumanSceneController {
         skinAnim.leftArmGroup.rotation.z = armSway;
         skinAnim.rightArmGroup.rotation.z = -armSway;
 
-        // Asymmetric natural blink (snappy close 35%, gentle relaxed open 65%)
         let blinkAmount = 0;
         if (elapsed >= this.nextBlinkAt) {
           const dtBlink = elapsed - this.nextBlinkAt;
@@ -1216,10 +1759,8 @@ export class HumanSceneController {
         skinAnim.rightUpperEyelid.rotation.x = lidAngle;
       }
 
-      // --- E. Pulsatile Hemodynamic & Bioelectric Streamline Flows ---
-      // Arterial surge accelerates smoothly on systolic ejection (Windkessel effect!)
+      // --- D. Pulsatile Hemodynamic & Bioelectric Streamline Flows ---
       const arterialVelocity = this.smoothBloodSpeed * (0.68 + 0.92 * aorticWave);
-      // Venous return accelerates gently during inspiration as intrathoracic pressure drops!
       const venousVelocity = this.smoothBloodSpeed * 0.68 * (0.88 + 0.24 * breathWave);
       const pulmonaryVelocity = this.smoothBloodSpeed * 0.84 * (0.76 + 0.58 * systole);
 
@@ -1238,12 +1779,18 @@ export class HumanSceneController {
     this.updatePartMaterials(elapsed, delta);
 
     this.controls.update();
-    this.renderer.render(this.scene, this.camera);
+
+    if (this.composer && this.gtaoPass) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
     this.projectActiveCallout();
   };
 
   public dispose() {
     this.disposed = true;
+    this.loadVersion += 1;
     window.cancelAnimationFrame(this.rafId);
     this.resizeObserver.disconnect();
     this.motionMediaQuery?.removeEventListener('change', this.handleMotionPrefChange);
@@ -1257,16 +1804,13 @@ export class HumanSceneController {
     this.controls.removeEventListener('start', this.handleUserOrbitStart);
     this.controls.dispose();
 
-    if (this.humanRoot) {
-      this.disposeGroupResources(this.humanRoot);
-    }
-    if (this.flowGroup) {
-      this.disposeGroupResources(this.flowGroup);
-    }
+    this.clearActiveHumanModel();
     this.disposeGroupResources(this.pedestalGroup);
     this.textures.dispose();
+    this.backdropTexture.dispose();
     this.envRenderTarget.dispose();
-    this.pmrem.dispose();
+    this.gtaoPass?.dispose();
+    this.composer?.dispose();
     this.renderer.dispose();
 
     if (dom.parentElement === this.container) {

@@ -126,7 +126,7 @@ export const FILTER_PRESETS: FilterPreset[] = [
     label: 'Surface',
     description:
       'Lifelike outer human surface with sculpted landmarks, skin micro-texture, and natural living motion.',
-    visibility: createVisibilityMap(['integumentary', 'nervous']),
+    visibility: createVisibilityMap(['integumentary']),
     skinOpacity: 0.98,
     muscleOpacity: 0,
   },

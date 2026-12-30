@@ -10,6 +10,11 @@ import { buildAllOrganSystems } from '../scene/builders/buildOrgans';
 import { buildSkeletonSystem } from '../scene/builders/buildSkeleton';
 import { buildSkinSystem } from '../scene/builders/buildSkin';
 import { getGenderProportions } from '../scene/geometryUtils';
+import {
+  generateWorldBoxUVs,
+  GLB_NODE_MAP,
+  resolveSkinRegionFromHit,
+} from '../scene/glbAnatomyMapper';
 import type { ProceduralTextureSet } from '../scene/textures';
 
 function makeDummyTextures(): ProceduralTextureSet {
@@ -17,16 +22,23 @@ function makeDummyTextures(): ProceduralTextureSet {
   return {
     boneAlbedo: dummy as unknown as THREE.CanvasTexture,
     boneBump: dummy as unknown as THREE.CanvasTexture,
+    boneNormal: dummy as unknown as THREE.CanvasTexture,
+    boneRoughness: dummy as unknown as THREE.CanvasTexture,
     muscleAlbedo: dummy as unknown as THREE.CanvasTexture,
     muscleTendonAlbedo: dummy as unknown as THREE.CanvasTexture,
     muscleBump: dummy as unknown as THREE.CanvasTexture,
+    muscleNormal: dummy as unknown as THREE.CanvasTexture,
     muscleRoughness: dummy as unknown as THREE.CanvasTexture,
     brainAlbedo: dummy as unknown as THREE.CanvasTexture,
     brainBump: dummy as unknown as THREE.CanvasTexture,
+    brainNormal: dummy as unknown as THREE.CanvasTexture,
     lungAlbedo: dummy as unknown as THREE.CanvasTexture,
     organBump: dummy as unknown as THREE.CanvasTexture,
+    organNormal: dummy as unknown as THREE.CanvasTexture,
+    organRoughness: dummy as unknown as THREE.CanvasTexture,
     skinAlbedo: dummy as unknown as THREE.CanvasTexture,
     skinBump: dummy as unknown as THREE.CanvasTexture,
+    skinNormal: dummy as unknown as THREE.CanvasTexture,
     skinRoughness: dummy as unknown as THREE.CanvasTexture,
     irisMap: dummy as unknown as THREE.CanvasTexture,
     dispose: () => dummy.dispose(),
@@ -154,5 +166,27 @@ describe('Humanitor anatomy & symptoms data integrity', () => {
       expect(tr.possibleCauses.length).toBeGreaterThan(0);
       expect(tr.whenToSeekCare.trim().length).toBeGreaterThan(0);
     }
+  });
+
+  it('maps every GLB medical mesh node to a valid Humanitor part and system, and generates box UVs', () => {
+    const entries = Object.entries(GLB_NODE_MAP);
+    expect(entries.length).toBeGreaterThanOrEqual(125);
+    for (const [nodeName, mapping] of entries) {
+      expect(ANATOMY_PART_MAP[mapping.partId], `Invalid partId for GLB node ${nodeName}`).toBeDefined();
+      expect(SYSTEM_META_MAP[mapping.systemId], `Invalid systemId for GLB node ${nodeName}`).toBeDefined();
+    }
+
+    const box = new THREE.BoxGeometry(0.4, 0.6, 0.3);
+    box.deleteAttribute('uv');
+    expect(box.getAttribute('uv')).toBeUndefined();
+    generateWorldBoxUVs(box, new THREE.Matrix4(), 6);
+    const uv = box.getAttribute('uv');
+    expect(uv).toBeDefined();
+    expect(uv.count).toBe(box.getAttribute('position').count);
+    box.dispose();
+
+    expect(resolveSkinRegionFromHit(new THREE.Vector3(0, 1.62, 0), 1.72)).toBe('skin_head_neck');
+    expect(resolveSkinRegionFromHit(new THREE.Vector3(0, 1.15, 0), 1.72)).toBe('skin_torso');
+    expect(resolveSkinRegionFromHit(new THREE.Vector3(0.24, 1.10, 0), 1.72)).toBe('skin_limbs');
   });
 });

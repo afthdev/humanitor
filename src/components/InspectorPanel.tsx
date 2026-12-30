@@ -22,6 +22,10 @@ import {
   matchesSymptomQuery,
 } from '../i18n/localize';
 import { UI_STRINGS } from '../i18n/ui';
+import {
+  OPEN_ANATOMY_ATTRIBUTION_EN,
+  OPEN_ANATOMY_ATTRIBUTION_ID,
+} from '../scene/glbAnatomyMapper';
 import type { AnatomyPart, Gender, Language, Symptom, SystemId } from '../types/anatomy';
 
 export type InspectorTab = 'anatomy' | 'symptoms';
@@ -337,6 +341,9 @@ export function InspectorPanel({
                 );
               })
             )}
+            <p className="disclaimer-note directory-disclaimer">
+              {language === 'id' ? OPEN_ANATOMY_ATTRIBUTION_ID : OPEN_ANATOMY_ATTRIBUTION_EN}
+            </p>
           </div>
         ) : null}
 

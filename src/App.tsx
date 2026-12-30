@@ -176,7 +176,11 @@ export function App() {
   }, []);
 
   const focusPartIn3D = useCallback((part: AnatomyPart) => {
-    viewportRef.current?.focusOnPoint(part.cameraTarget, part.cameraOffset);
+    if (viewportRef.current?.focusOnPart) {
+      viewportRef.current.focusOnPart(part.id, part.cameraTarget, part.cameraOffset);
+    } else {
+      viewportRef.current?.focusOnPoint(part.cameraTarget, part.cameraOffset);
+    }
   }, []);
 
   const handleSelectPart = useCallback(
@@ -252,11 +256,13 @@ export function App() {
     viewportRef.current?.setCameraView(view);
   }, []);
 
-  // Keyboard Escape clears selection / isolation
+  // Keyboard Escape clears mobile drawer / selection / isolation
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (isolatedPartId) {
+        if (mobilePanelOpen) {
+          setMobilePanelOpen(false);
+        } else if (isolatedPartId) {
           setIsolatedPartId(null);
         } else if (selectedPartId) {
           setSelectedPartId(null);
@@ -267,7 +273,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isolatedPartId, selectedPartId, selectedSymptomId]);
+  }, [mobilePanelOpen, isolatedPartId, selectedPartId, selectedSymptomId]);
 
   const visualState: SceneVisualState = useMemo(
     () => ({
@@ -399,6 +405,14 @@ export function App() {
             onCameraView={handleCameraView}
           />
         </section>
+
+        {mobilePanelOpen && (
+          <div
+            className="mobile-drawer-backdrop"
+            aria-hidden="true"
+            onClick={() => setMobilePanelOpen(false)}
+          />
+        )}
 
         <InspectorPanel
           language={language}
